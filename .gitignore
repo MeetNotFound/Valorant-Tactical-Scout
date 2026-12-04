@@ -1,0 +1,26 @@
+# Cloud9 GRID data: licensed, NEVER commit
+../stl-hackathon-2026-grid-starter/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+
+# Riot Games assets: do not commit to public repo
+frontend/public/models/
+
+# Node / Python
+node_modules/
+__pycache__/
+*.pyc
+.env
+*.log
+.DS_Store
+.vscode/
+.idea/
+*.iml
+
+# Build outputs
+dist/
+build/
+*.egg-info/
+.eggs/
