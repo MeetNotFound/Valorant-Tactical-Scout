@@ -8,7 +8,7 @@ import { getHeatmap, getEvidence, getAgents, getOperatorProfile, HeatmapPoint } 
 
 const DEFAULT_MAP = "Ascent";
 
-const Dashboard: React.Component = () => {
+const Dashboard: React.FC = () => {
   const [mapId, setMapId] = useState(DEFAULT_MAP);
   const [selectedAgent, setSelectedAgent] = useState("all");
   const [selectedSide, setSelectedSide] = useState("all");
@@ -65,7 +65,7 @@ const Dashboard: React.Component = () => {
   }, [fetchHeatmap, fetchEvidence, fetchAgents]);
 
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval>;
     if (isPlaying) {
       interval = setInterval(() => {
         setCurrentRound((prev) => (prev >= totalRounds ? 1 : prev + 1));
@@ -74,13 +74,24 @@ const Dashboard: React.Component = () => {
     return () => clearInterval(interval);
   }, [isPlaying, totalRounds]);
 
-  // Build agent markers for Three.js scene
-  const sceneAgents = heatmapPoints.map((p) => ({
-    agentId: p.agent || "unknown",
-    position: { x: p.x, y: p.y, z: p.z },
-    animation: "idle" as const,
-    aimVector: { x: 0, y: 1 },
-  }));
+  // Build agent markers for the Three.js scene - one marker per distinct
+  // agent (a heatmap can return thousands of binned points; spawning a model
+  // per point would tank the frame rate).
+  const sceneAgents = (() => {
+    const seen = new Map<string, any>();
+    for (const p of heatmapPoints) {
+      const id = p.agent;
+      if (!id || seen.has(id)) continue;
+      seen.set(id, {
+        agentId: id,
+        position: { x: p.x, y: p.y, z: p.z },
+        animation: "idle" as const,
+        aimVector: { x: 0, y: 1 },
+      });
+      if (seen.size >= 10) break;
+    }
+    return Array.from(seen.values());
+  })();
 
   return (
     <div className="relative w-full h-screen bg-gray-950 text-gray-200 overflow-hidden">

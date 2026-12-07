@@ -25,7 +25,7 @@ async def list_matches(
     if tournament:
         stmt = stmt.where(Match.tournament.ilike(f"%{tournament}%"))
     if map_id:
-        stmt = stmt.where(Map.map_id == map_id)
+        stmt = stmt.where(Map.map_id.ilike(map_id))
 
     stmt = stmt.distinct().limit(limit).offset(offset)
     result = await db.execute(stmt)

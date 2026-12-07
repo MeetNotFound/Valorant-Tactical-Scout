@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgis/postgis:15-3.3
@@ -25,13 +23,16 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql+asyncpg://scout:scout@postgres:5432/valorant_scout
-      DATA_DIR: ../stl-hackathon-2026-grid-starter-main
+      DATA_DIR: /data/grid
       ENV: development
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
       - ./backend:/app
+      # ETL + GRID data mounted so `docker exec valorant_backend python /etl/ingest_grid.py` works
+      - ./etl:/etl
+      - ../stl-hackathon-2026-grid-starter-main:/data/grid:ro
 
   frontend:
     build: ./frontend
@@ -41,10 +42,14 @@ services:
     environment:
       VITE_API_BASE_URL: http://localhost:8000
     depends_on:
-      - backend
+      backend:
+        condition: service_started
     volumes:
       - ./frontend:/app
       - /app/node_modules
+      # The repo's public/models is a Windows symlink to D:\Hackathon\Models,
+      # which does not resolve inside the container - mount the real folder.
+      - ../Models:/app/public/models:ro
 
 volumes:
   postgres_data:

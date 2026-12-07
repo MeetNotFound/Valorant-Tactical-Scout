@@ -28,12 +28,18 @@ async def get_heatmap(
     round_max: Optional[int] = Query(None),
     limit: int = Query(5000, le=50000),
 ):
+    # Bin coordinates into 100-unit zones for heatmap visualization
+    bin_size = 100
+    x_bin = func.floor(UtilityPlacement.cast_x / bin_size) * bin_size
+    y_bin = func.floor(UtilityPlacement.cast_y / bin_size) * bin_size
+    z_bin = func.floor(UtilityPlacement.cast_z / bin_size) * bin_size
+
     # Base query joining placements -> rounds -> games -> maps -> agents -> players
     stmt = (
         select(
-            UtilityPlacement.cast_x.label("x"),
-            UtilityPlacement.cast_y.label("y"),
-            UtilityPlacement.cast_z.label("z"),
+            x_bin.label("x"),
+            y_bin.label("y"),
+            z_bin.label("z"),
             Agent.name.label("agent"),
             UtilityPlacement.ability_name.label("ability"),
             func.count().label("round_count"),
@@ -44,11 +50,11 @@ async def get_heatmap(
         .join(Map, Game.map_id == Map.map_id)
         .join(Agent, UtilityPlacement.agent_id == Agent.agent_id)
         .join(Player, UtilityPlacement.player_id == Player.player_id)
-        .where(Map.map_id == map_id)
+        .where(Map.map_id.ilike(map_id))
         .group_by(
-            UtilityPlacement.cast_x,
-            UtilityPlacement.cast_y,
-            UtilityPlacement.cast_z,
+            x_bin,
+            y_bin,
+            z_bin,
             Agent.name,
             UtilityPlacement.ability_name,
         )
@@ -75,7 +81,7 @@ async def get_heatmap(
             x=float(r.x),
             y=float(r.y),
             z=float(r.z or 0),
-            intensity=min(1.0, r.round_count / 50.0),
+            intensity=min(1.0, r.round_count / 20.0),
             agent=r.agent,
             ability=r.ability,
             round_count=r.round_count,
@@ -89,7 +95,7 @@ async def get_heatmap(
         select(func.count(func.distinct(Round.round_id)))
         .join(Game, Round.game_id == Game.game_id)
         .join(Map, Game.map_id == Map.map_id)
-        .where(Map.map_id == map_id)
+        .where(Map.map_id.ilike(map_id))
     )
     total_result = await db.execute(total_stmt)
     total_rounds = total_result.scalar() or 0

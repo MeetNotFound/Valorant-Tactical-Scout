@@ -69,3 +69,10 @@ class AgentOut(BaseModel):
     glb_cast_path: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class MapBoundsOut(BaseModel):
+    map_id: str
+    name: str
+    grid_min: Optional[List[float]] = None
+    grid_max: Optional[List[float]] = None

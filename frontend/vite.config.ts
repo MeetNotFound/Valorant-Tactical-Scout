@@ -12,7 +12,10 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": "http://localhost:8000",
+      // Must be the compose service name: inside the frontend container
+      // "localhost" is the container itself, so proxying there returned the
+      // dev server's own index.html (and a 500) for every /api call.
+      "/api": "http://backend:8000",
     },
   },
   build: {

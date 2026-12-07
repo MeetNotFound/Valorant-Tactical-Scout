@@ -8,7 +8,6 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Text,
-    Index,
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -150,13 +149,6 @@ class UtilityPlacement(Base):
     player = relationship("Player", back_populates="placements")
     agent = relationship("Agent", back_populates="placements")
 
-    __table_args__ = (
-        Index("idx_utility_placements_position", "position", postgresql_using="gist"),
-        Index("idx_utility_placements_agent", "agent_id"),
-        Index("idx_utility_placements_round", "round_id"),
-        Index("idx_utility_placements_ability", "ability_name"),
-    )
-
 
 class OperatorTendency(Base):
     __tablename__ = "operator_tendencies"
@@ -181,8 +173,3 @@ class OperatorTendency(Base):
     round = relationship("Round", back_populates="tendencies")
     player = relationship("Player", back_populates="tendencies")
     agent = relationship("Agent", back_populates="tendencies")
-
-    __table_args__ = (
-        Index("idx_operator_tendencies_player", "player_id"),
-        Index("idx_operator_tendencies_round", "round_id"),
-    )

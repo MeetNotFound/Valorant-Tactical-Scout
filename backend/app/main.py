@@ -1,13 +1,52 @@
+from contextlib import asynccontextmanager
+from sqlalchemy import text
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.api.v1.api import api_router
+from app.db.base import Base
+from app.db.session import engine
+from api.v1.api import api_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Create all database tables on startup (idempotent)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+        # Create indexes if not exists (idempotent for re-runs)
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS idx_utility_placements_position "
+            "ON utility_placements USING gist (position)"
+        ))
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS idx_utility_placements_agent "
+            "ON utility_placements (agent_id)"
+        ))
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS idx_utility_placements_round "
+            "ON utility_placements (round_id)"
+        ))
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS idx_utility_placements_ability "
+            "ON utility_placements (ability_name)"
+        ))
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS idx_operator_tendencies_player "
+            "ON operator_tendencies (player_id)"
+        ))
+        await conn.execute(text(
+            "CREATE INDEX IF NOT EXISTS idx_operator_tendencies_round "
+            "ON operator_tendencies (round_id)"
+        ))
+    yield
+
 
 app = FastAPI(
     title="VALORANT Tactical Scout API",
     description="3D tactical scouting platform for Cloud9 x JetBrains Sky's The Limit Hackathon 2026",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

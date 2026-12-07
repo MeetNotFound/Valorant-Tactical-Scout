@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { AnimationMixer } from "three";
 import { gridToThree } from "@/lib/coordinate";
+import { agentIdlePath, agentWalkPath, agentAimPath } from "@/lib/models";
 
 interface AgentMarkerProps {
   agentId: string;
@@ -27,9 +28,10 @@ const AgentMarker: React.FC<AgentMarkerProps> = ({
 
   useEffect(() => {
     const loader = new GLTFLoader();
-    const idlePath = `/models/agents/${agentId}/${agentId}_Idle.glb`;
-    const walkPath = `/models/agents/${agentId}/${agentId}_Walk_Forward.glb`;
-    const aimPath = `/models/agents/${agentId}/${agentId}_Aim_Operator.glb`;
+    const idlePath = agentIdlePath(agentId);
+    const walkPath = agentWalkPath(agentId);
+    const aimPath = agentAimPath(agentId);
+    if (!idlePath) return;
 
     loader.load(idlePath, (gltf) => {
       const model = gltf.scene;
@@ -51,7 +53,7 @@ const AgentMarker: React.FC<AgentMarkerProps> = ({
       }
 
       model.traverse((child) => {
-        if (child.isMesh) {
+        if ((child as THREE.Mesh).isMesh) {
           child.castShadow = true;
           child.receiveShadow = true;
         }

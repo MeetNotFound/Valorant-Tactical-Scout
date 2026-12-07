@@ -73,6 +73,15 @@ export interface Match {
   has_ability_supplement: boolean;
 }
 
+export interface MapBounds {
+  map_id: string;
+  name: string;
+  /** [minX, minY] of every GRID position recorded for this map */
+  grid_min?: [number, number];
+  /** [maxX, maxY] of every GRID position recorded for this map */
+  grid_max?: [number, number];
+}
+
 export async function getHeatmap(params: {
   map_id: string;
   side?: string;
@@ -81,26 +90,31 @@ export async function getHeatmap(params: {
   round_min?: number;
   round_max?: number;
 }): Promise<HeatmapResponse> {
-  const { data } = api.get<HeatmapResponse>("/heatmap", { params });
+  const { data } = await api.get<HeatmapResponse>("/heatmap", { params });
   return data;
 }
 
 export async function getOperatorProfile(playerId: string): Promise<OperatorProfile> {
-  const { data } = api.get<OperatorProfile>(`/operator/${playerId}`);
+  const { data } = await api.get<OperatorProfile>(`/operator/${playerId}`);
   return data;
 }
 
 export async function getEvidence(): Promise<Evidence> {
-  const { data } = api.get<Evidence>("/evidence");
+  const { data } = await api.get<Evidence>("/evidence");
   return data;
 }
 
 export async function getAgents(): Promise<Agent[]> {
-  const { data } = api.get<Agent[]>("/agents");
+  const { data } = await api.get<Agent[]>("/agents");
   return data;
 }
 
 export async function getMatches(): Promise<Match[]> {
-  const { data } = api.get<Match[]>("/matches");
+  const { data } = await api.get<Match[]>("/matches");
+  return data;
+}
+
+export async function getMaps(): Promise<MapBounds[]> {
+  const { data } = await api.get<MapBounds[]>("/maps");
   return data;
 }

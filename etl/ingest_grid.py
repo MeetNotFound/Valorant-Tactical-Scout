@@ -14,16 +14,24 @@ import asyncio
 import csv
 import json
 import logging
+import os
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Any
 
 import zstandard
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, func
 
-# Add backend to path so we can import app modules
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+# Add backend to path so we can import app modules.
+# Works both in the repo layout (etl/ next to backend/) and in the container
+# (/etl mounted next to /app).
+_HERE = Path(__file__).resolve().parent
+for _cand in (_HERE.parent / "backend", Path("/app"), Path("/backend")):
+    if (_cand / "app" / "__init__.py").exists() and str(_cand) not in sys.path:
+        sys.path.insert(0, str(_cand))
+        break
 
 from app.db.session import AsyncSessionLocal, engine
 from app.db.base import Base
@@ -42,7 +50,40 @@ from app.models.sql_models import (
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("etl")
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "stl-hackathon-2026-grid-starter"
+def _default_data_dir() -> Path:
+    """Repo-layout default, computed defensively.
+
+    /etl/ingest_grid.py only has two parents inside the container, so
+    parents[2] would raise IndexError before DATA_DIR is ever consulted.
+    """
+    try:
+        return Path(__file__).resolve().parents[2] / "stl-hackathon-2026-grid-starter-main"
+    except IndexError:
+        return Path("/data/grid")
+
+
+DATA_DIR = Path(os.environ["DATA_DIR"]) if os.environ.get("DATA_DIR") else _default_data_dir()
+
+if not (DATA_DIR / "val").exists():
+    # Container fallback: data may be mounted one level up from /etl
+    try:
+        _siblings = [Path(__file__).resolve().parents[1] / "stl-hackathon-2026-grid-starter-main"]
+    except IndexError:
+        _siblings = []
+    for _alt in (*_siblings, Path("/data/grid")):
+        if (_alt / "val").exists():
+            DATA_DIR = _alt
+            break
+
+if not (DATA_DIR / "val").exists():
+    raise SystemExit(
+        f"GRID data directory not found: {DATA_DIR}\n"
+        "Set the DATA_DIR environment variable to the cloned "
+        "'stl-hackathon-2026-grid-starter-main' folder."
+    )
+
+logger = logging.getLogger("etl")
+logger.info("GRID data dir: %s", DATA_DIR)
 
 VAL_EVENTS_DIR = DATA_DIR / "val"
 VAL_SUPPLEMENT_DIR = DATA_DIR / "val-ability-supplements"
@@ -66,6 +107,90 @@ def load_csv(path: Path) -> List[dict]:
         return list(csv.DictReader(f))
 
 
+def parse_ts(value: Optional[str]) -> Optional[datetime]:
+    """Parse an ISO-8601 timestamp (GRID emits trailing 'Z')."""
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+
+
+_AGENT_FOLDER_OVERRIDES = {"kay/o": "KAYO", "kayo": "KAYO"}
+
+
+def _cap(agent_id: str) -> str:
+    """GRID character ids are lowercase ('jett', 'kay/o'); model folders are
+    title-case ('Jett', 'KAYO')."""
+    key = (agent_id or "").strip()
+    if not key:
+        return key
+    override = _AGENT_FOLDER_OVERRIDES.get(key.lower())
+    if override:
+        return override
+    return key[0].upper() + key[1:]
+
+
+async def upsert_map_bounds(db: AsyncSession, map_id: str, bb: List[float]) -> None:
+    """Union the given [minx, miny, maxx, maxy] into maps.bounds_min/max."""
+    from geoalchemy2 import WKTElement
+
+    row = (
+        await db.execute(select(Map).where(Map.map_id == map_id))
+    ).scalar_one_or_none()
+    if row is None:
+        return
+
+    minx, miny, maxx, maxy = bb
+    existing = (
+        await db.execute(
+            select(
+                func.ST_AsText(Map.bounds_min),
+                func.ST_AsText(Map.bounds_max),
+            ).where(Map.map_id == map_id)
+        )
+    ).one()
+
+    def _parse(wkt):
+        if not wkt or "POINT" not in wkt:
+            return None
+        try:
+            x, y = wkt[wkt.index("(") + 1 : wkt.index(")")].split()
+            return float(x), float(y)
+        except (ValueError, IndexError):
+            return None
+
+    old_min = _parse(existing[0])
+    old_max = _parse(existing[1])
+    if old_min and old_max:
+        minx = min(minx, old_min[0])
+        miny = min(miny, old_min[1])
+        maxx = max(maxx, old_max[0])
+        maxy = max(maxy, old_max[1])
+
+    row.bounds_min = WKTElement(f"POINT({minx} {miny})", srid=4326)
+    row.bounds_max = WKTElement(f"POINT({maxx} {maxy})", srid=4326)
+
+
+def categorise_ability(name: str) -> str:
+    """Coarse ability classification (the GRID feed does not carry one)."""
+    n = (name or "").lower()
+    if any(k in n for k in ("smoke", "cover", "cloud", "dim", "zone", "harbor", "cascade")):
+        return "smoke"
+    if any(k in n for k in ("flash", "blind", "curve", "leer", "paranoia", "dizzy")):
+        return "flash"
+    if any(k in n for k in ("trap", "wire", "snare", "molly", "incendiary", "paint", "fire", "nanoswarm", "moth")):
+        return "stall"
+    if any(k in n for k in ("drone", "reveal", "recon", "dart", "scan", "haunt", "seek")):
+        return "recon"
+    if any(k in n for k in ("wall", "barrage", "orb", "rush")):
+        return "wall"
+    return "ability"
+
+
 async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -85,7 +210,7 @@ async def seed_metadata(db: AsyncSession):
     for m_id in sorted(map_ids):
         existing = await db.execute(select(Map).where(Map.map_id == m_id))
         if not existing.scalar_one_or_none():
-            db.add(Map(map_id=m_id, name=m_id, glb_path=f"models/maps/{m_id}.glb"))
+            db.add(Map(map_id=m_id, name=m_id, glb_path=f"/models/Maps/{m_id[0].upper() + m_id[1:]}.glb"))
     await db.commit()
     logger.info(f"Seeded {len(map_ids)} maps")
 
@@ -101,10 +226,10 @@ async def seed_metadata(db: AsyncSession):
                         agent_id=agent_id,
                         name=row.get("name", agent_id),
                         class_type=None,
-                        glb_idle_path=f"models/agents/{agent_id}/{agent_id}_Idle.glb",
-                        glb_walk_path=f"models/agents/{agent_id}/{agent_id}_Walk_Forward.glb",
-                        glb_aim_path=f"models/agents/{agent_id}/{agent_id}_Aim_Operator.glb",
-                        glb_cast_path=f"models/agents/{agent_id}/{agent_id}_Cast_TrapWire.glb",
+                        glb_idle_path=f"/models/Agents/{_cap(agent_id)}/{_cap(agent_id)}_Idle.glb",
+                        glb_walk_path=f"/models/Agents/{_cap(agent_id)}/{_cap(agent_id)}_Walk_Forward.glb",
+                        glb_aim_path=f"/models/Agents/{_cap(agent_id)}/{_cap(agent_id)}_Aim_Operator.glb",
+                        glb_cast_path=f"/models/Agents/{_cap(agent_id)}/{_cap(agent_id)}_Cast_TrapWire.glb",
                     )
                 )
     await db.commit()
@@ -140,7 +265,7 @@ async def ingest_match(db: AsyncSession, series_id: str):
                 match_id=match_id,
                 tournament=series_row.get("event") if series_row else None,
                 stage=series_row.get("stage") if series_row else None,
-                scheduled_start=series_row.get("scheduled_start") if series_row else None,
+                scheduled_start=parse_ts(series_row.get("scheduled_start")) if series_row else None,
                 team1_name=series_row.get("teams").split(" vs ")[0] if series_row and " vs " in series_row.get("teams", "") else None,
                 team2_name=series_row.get("teams").split(" vs ")[1] if series_row and " vs " in series_row.get("teams", "") else None,
                 total_rounds=0,
@@ -167,7 +292,7 @@ async def ingest_match(db: AsyncSession, series_id: str):
                     map_id=g.get("map", "Ascent"),
                     game_number=int(g.get("game_number", 1)) if g.get("game_number") else 1,
                     patch=g.get("patch"),
-                    started_at=g.get("started_at"),
+                    started_at=parse_ts(g.get("started_at")),
                     finished=True,
                     winner_team_id=g.get("winner_team_id"),
                 )
@@ -215,6 +340,16 @@ async def ingest_match(db: AsyncSession, series_id: str):
     # Second pass: stream events
     round_cache: Dict[str, Any] = {}
     ability_supplement: Dict[str, dict] = {}
+    # (game_id, player_id) -> character_id, resolved from rosters.csv
+    roster_lookup: Dict[tuple, Optional[str]] = {
+        (r["game_id"], r["player_id"]): (r.get("character_id") or None)
+        for r in match_rosters
+    }
+
+    # game_id -> map_id, plus per-map GRID coordinate bounds (the frontend
+    # needs these to project GRID telemetry onto the map GLB)
+    game_to_map = {g["game_id"]: (g.get("map") or "").lower() for g in match_games}
+    grid_bounds: Dict[str, List[float]] = {}
 
     # Load ability supplement if available
     if supplement_file.exists():
@@ -223,6 +358,76 @@ async def ingest_match(db: AsyncSession, series_id: str):
             if grid_event_id:
                 ability_supplement[grid_event_id] = envelope
 
+    # The event feed only exposes the *current* round implicitly, so we track
+    # it as round-started-freezetime events arrive.
+    current_round: Dict[str, int] = {}
+    placements_added = 0
+    rounds_added = 0
+    skipped_no_round = 0
+
+    async def ensure_round(
+        db: AsyncSession,
+        game_id: str,
+        round_num: int,
+        side: Optional[str] = None,
+        winner_team_id: Optional[str] = None,
+        bomb_planted: bool = False,
+    ) -> str:
+        """Insert the round row if we have not seen it yet."""
+        nonlocal rounds_added
+        round_id = f"{series_id}_{game_id}_{round_num}"
+        if round_id in round_cache:
+            # backfill winner / side if we learn them later
+            rec = round_cache[round_id]
+            changed = False
+            if winner_team_id and not rec.get("winner_team_id"):
+                rec["winner_team_id"] = winner_team_id
+                changed = True
+            if side and not rec.get("side"):
+                rec["side"] = side
+                changed = True
+            if bomb_planted and not rec.get("bomb_planted"):
+                rec["bomb_planted"] = True
+                changed = True
+            if changed:
+                existing = await db.execute(select(Round).where(Round.round_id == round_id))
+                row = existing.scalar_one_or_none()
+                if row:
+                    if winner_team_id:
+                        row.winner_team_id = winner_team_id
+                    if side:
+                        row.side = side
+                    if bomb_planted:
+                        row.bomb_planted = True
+            return round_id
+
+        round_cache[round_id] = {
+            "round_id": round_id,
+            "game_id": game_id,
+            "round_number": round_num,
+            "side": side,
+            "winner_team_id": winner_team_id,
+            "bomb_planted": bomb_planted,
+        }
+        existing = await db.execute(select(Round).where(Round.round_id == round_id))
+        if not existing.scalar_one_or_none():
+            db.add(
+                Round(
+                    round_id=round_id,
+                    game_id=game_id,
+                    round_number=round_num,
+                    side=side,
+                    winner_team_id=winner_team_id,
+                    bomb_planted=bomb_planted,
+                )
+            )
+            rounds_added += 1
+        return round_id
+
+    def current_game_of(event: dict) -> Optional[str]:
+        games = (event.get("seriesState") or {}).get("games") or []
+        return games[-1].get("id") if games else None
+
     # Stream main events
     for envelope in read_jsonl_zst(events_file):
         occurred_at = envelope.get("occurredAt")
@@ -230,111 +435,311 @@ async def ingest_match(db: AsyncSession, series_id: str):
 
         for event in events:
             event_type = event.get("type", "")
+            game_id = current_game_of(event)
 
-            # team-won-round creates a round record
-            if event_type == "team-won-round":
-                series_state = event.get("seriesState", {})
-                games_list = series_state.get("games", [])
-                if games_list:
-                    current_game = games_list[-1]  # latest game state
-                    segments = current_game.get("segments", [])
-                    if segments:
-                        latest_segment = segments[-1]
-                        round_num = latest_segment.get("round")
-                        game_id = current_game.get("game_id")
+            # --- track GRID bounds for this map (every event carries state) ---
+            if game_id and game_id in game_to_map:
+                _map_id = game_to_map[game_id]
+                _bb = grid_bounds.get(_map_id)
+                _games = (event.get("seriesState") or {}).get("games") or []
+                if _games:
+                    for _t in _games[-1].get("teams") or []:
+                        for _p in _t.get("players") or []:
+                            _pos = _p.get("position")
+                            if not _pos:
+                                continue
+                            _x = float(_pos.get("x", 0) or 0)
+                            _y = float(_pos.get("y", 0) or 0)
+                            if _bb is None:
+                                _bb = [_x, _y, _x, _y]
+                                grid_bounds[_map_id] = _bb
+                            else:
+                                if _x < _bb[0]:
+                                    _bb[0] = _x
+                                if _y < _bb[1]:
+                                    _bb[1] = _y
+                                if _x > _bb[2]:
+                                    _bb[2] = _x
+                                if _y > _bb[3]:
+                                    _bb[3] = _y
 
-                        # Create round ID
-                        round_id = f"{series_id}_{game_id}_{round_num}"
+            # ---------------------------------------------------------------- #
+            # Round lifecycle
+            # ---------------------------------------------------------------- #
+            if event_type == "round-started-freezetime":
+                actor_state = (event.get("actor") or {}).get("state") or {}
+                round_num = actor_state.get("sequenceNumber")
+                if game_id and round_num:
+                    current_round[game_id] = int(round_num)
+                    # The round state carries per-team sides; record attacker side
+                    side = None
+                    for t in actor_state.get("teams") or []:
+                        if t.get("side") == "attacker":
+                            side = "attack"
+                        elif t.get("side") == "defender" and side is None:
+                            side = "defend"
+                    await ensure_round(db, game_id, int(round_num), side=side)
+                continue
 
-                        if round_id not in round_cache:
-                            round_cache[round_id] = {
-                                "round_id": round_id,
-                                "game_id": game_id,
-                                "round_number": round_num,
-                                "side": None,
-                                "winner_team_id": None,
-                                "bomb_planted": False,
-                                "round_time_seconds": None,
-                            }
+            if event_type in ("team-won-round", "game-ended-round"):
+                target_state = (event.get("target") or {}).get("state") or {}
+                round_num = target_state.get("sequenceNumber") or current_round.get(game_id)
+                if game_id and round_num:
+                    winner = None
+                    if event_type == "team-won-round":
+                        winner = (event.get("actor") or {}).get("id")
+                    await ensure_round(
+                        db, game_id, int(round_num), winner_team_id=winner
+                    )
+                continue
 
-                            db.add(
-                                Round(
-                                    round_id=round_id,
-                                    game_id=game_id,
-                                    round_number=round_num,
-                                )
-                            )
-                            await db.commit()
+            if event_type in (
+                "player-completed-plantBomb",
+                "game-started-round",
+                "round-ended-freezetime",
+            ):
+                # keep the round pointer fresh; mark planted when applicable
+                if game_id:
+                    round_num = current_round.get(game_id)
+                    if round_num:
+                        await ensure_round(
+                            db,
+                            game_id,
+                            round_num,
+                            bomb_planted=(event_type == "player-completed-plantBomb"),
+                        )
+                continue
 
+            # ---------------------------------------------------------------- #
             # player-used-ability -> utility placement
-            elif event_type == "player-used-ability":
-                actor = event.get("actor", {})
-                actor_state = actor.get("state", {})
-                player_id = actor_state.get("player_id") or actor.get("id")
-                character_id = actor_state.get("character_id")
-
-                series_state = event.get("seriesState", {})
-                games_list = series_state.get("games", [])
-                if not games_list:
-                    continue
-                current_game = games_list[-1]
-                game_id = current_game.get("game_id")
-                segments = current_game.get("segments", [])
-                if not segments:
-                    continue
-                latest_segment = segments[-1]
-                round_num = latest_segment.get("round")
-                round_id = f"{series_id}_{game_id}_{round_num}"
-
-                # Get cast position from supplement
+            # ---------------------------------------------------------------- #
+            if event_type == "player-used-ability":
                 grid_event_id = event.get("id")
                 supplement = ability_supplement.get(grid_event_id, {})
-                interpolated = supplement.get("interpolated", {})
-                position = interpolated.get("position", {})
-                view = interpolated.get("view", {})
 
-                cast_x = position.get("x", 0)
-                cast_y = position.get("y", 0)
-                cast_z = position.get("z", 0)
-                aim_x = view.get("x", 0)
-                aim_y = view.get("y", 0)
-                aim_z = view.get("z", 0)
+                # The GRID feed's actor.state has no player_id/character_id;
+                # the supplement file is the authoritative source.
+                player_id = supplement.get("player_id") or (
+                    (event.get("actor") or {}).get("id")
+                )
+                game_id = supplement.get("game_id") or game_id
+                ability_name = (
+                    supplement.get("ability")
+                    or (event.get("target") or {}).get("id")
+                    or "unknown"
+                )
 
-                ability_name = supplement.get("ability", "unknown")
-                ability_category = "placeable"  # default; could be enhanced
+                if not game_id or not player_id:
+                    continue
+
+                round_num = current_round.get(game_id)
+                if not round_num:
+                    skipped_no_round += 1
+                    continue
+
+                round_id = await ensure_round(db, game_id, int(round_num))
+                character_id = roster_lookup.get((game_id, player_id))
+
+                # Position: supplement interpolation (x/y/z in cm)
+                interpolated = supplement.get("interpolated") or {}
+                position = interpolated.get("position") or {}
+                view = interpolated.get("view") or {}
+                if not position:
+                    # fall back to the actor's in-feed position
+                    position = (
+                        ((event.get("actor") or {}).get("state") or {})
+                        .get("game", {})
+                        .get("position", {})
+                        or {}
+                    )
+
+                cast_x = float(position.get("x", 0) or 0)
+                cast_y = float(position.get("y", 0) or 0)
+                cast_z = float(position.get("z", 0) or 0)
+                aim_x = float(view.get("x", 0) or 0)
+                aim_y = float(view.get("y", 0) or 0)
+                aim_z = float(view.get("z", 0) or 0)
+
+                # Ability category is not in the feed - infer a coarse one.
+                ability_category = categorise_ability(ability_name)
+
+                cast_time = parse_ts(occurred_at) or parse_ts(
+                    supplement.get("occurred_at")
+                )
 
                 # PostGIS point - use WKT for compatibility
                 from geoalchemy2 import WKTElement
-                point_wkt = f"SRID=4326;POINT({cast_x} {cast_y})"
+
+                # NB: pass srid= explicitly. Embedding "SRID=4326;" in the
+                # string makes geoalchemy2 prepend its own (default -1),
+                # producing the invalid "SRID=-1;SRID=4326;POINT(...)".
+                point_wkt = f"POINT({cast_x} {cast_y})"
 
                 existing = await db.execute(
                     select(UtilityPlacement).where(
                         UtilityPlacement.round_id == round_id,
                         UtilityPlacement.player_id == player_id,
                         UtilityPlacement.ability_name == ability_name,
+                        UtilityPlacement.cast_x == cast_x,
+                        UtilityPlacement.cast_y == cast_y,
+                    )
+                )
+                if existing.scalar_one_or_none():
+                    continue
+
+                if character_id is None:
+                    # agent_id is NOT NULL + FK; skip rather than fail the run
+                    logger.debug(
+                        "No roster character for player %s in game %s",
+                        player_id,
+                        game_id,
+                    )
+                    continue
+
+                db.add(
+                    UtilityPlacement(
+                        round_id=round_id,
+                        player_id=player_id,
+                        agent_id=character_id,
+                        ability_name=ability_name,
+                        ability_category=ability_category,
+                        cast_x=cast_x,
+                        cast_y=cast_y,
+                        cast_z=cast_z,
+                        aim_x=aim_x,
+                        aim_y=aim_y,
+                        aim_z=aim_z,
+                        cast_time=cast_time,
+                        position=WKTElement(point_wkt, srid=4326),
+                    )
+                )
+                placements_added += 1
+                continue
+
+            # ---------------------------------------------------------------- #
+            # Operator purchases / equips -> operator tendency
+            # ---------------------------------------------------------------- #
+            if event_type in (
+                "player-purchased-item",
+                "player-equipped-item",
+                "player-pickedUp-item",
+            ):
+                item = event.get("item") or {}
+                item_name = (
+                    item.get("name")
+                    or event.get("item_name")
+                    or (event.get("target") or {}).get("id")
+                    or ""
+                )
+                if "operator" not in str(item_name).lower():
+                    continue
+
+                actor = event.get("actor") or {}
+                actor_state = actor.get("state") or {}
+                player_id = actor_state.get("player_id") or actor.get("id")
+                if not game_id or not player_id:
+                    continue
+
+                round_num = current_round.get(game_id)
+                if not round_num:
+                    skipped_no_round += 1
+                    continue
+
+                round_id = await ensure_round(db, game_id, int(round_num))
+                character_id = roster_lookup.get((game_id, player_id))
+
+                # Player position from the series state
+                teams = ((event.get("seriesState") or {}).get("games") or [{}])[-1].get(
+                    "teams", []
+                )
+                player_pos = None
+                player_aim = None
+                for team in teams:
+                    for p in team.get("players", []):
+                        if str(p.get("id")) == str(player_id):
+                            pos = p.get("position") or {}
+                            player_pos = (
+                                pos.get("x", 0),
+                                pos.get("y", 0),
+                                pos.get("z", 0),
+                            )
+                            view = p.get("view") or {}
+                            player_aim = (
+                                view.get("x", 0),
+                                view.get("y", 0),
+                                view.get("z", 0),
+                            )
+                            break
+                    if player_pos:
+                        break
+
+                if not player_pos:
+                    continue
+
+                # Aggression from y coordinate (deeper into enemy half = higher)
+                pos_y = player_pos[1]
+                if pos_y > 2000:
+                    aggression = 5
+                elif pos_y > 1000:
+                    aggression = 4
+                elif pos_y > 0:
+                    aggression = 3
+                elif pos_y > -1000:
+                    aggression = 2
+                else:
+                    aggression = 1
+
+                if character_id is None:
+                    continue
+
+                existing = await db.execute(
+                    select(OperatorTendency).where(
+                        OperatorTendency.round_id == round_id,
+                        OperatorTendency.player_id == player_id,
                     )
                 )
                 if not existing.scalar_one_or_none():
                     db.add(
-                        UtilityPlacement(
+                        OperatorTendency(
                             round_id=round_id,
                             player_id=player_id,
                             agent_id=character_id,
-                            ability_name=ability_name,
-                            ability_category=ability_category,
-                            cast_x=float(cast_x) if cast_x else 0.0,
-                            cast_y=float(cast_y) if cast_y else 0.0,
-                            cast_z=float(cast_z) if cast_z else 0.0,
-                            aim_x=float(aim_x) if aim_x else None,
-                            aim_y=float(aim_y) if aim_y else None,
-                            aim_z=float(aim_z) if aim_z else None,
-                            cast_time=occurred_at,
-                            position=WKTElement(point_wkt),
+                            bought_operator=True,
+                            position_x=float(player_pos[0]),
+                            position_y=float(player_pos[1]),
+                            position_z=float(player_pos[2] or 0),
+                            aim_x=float(player_aim[0]) if player_aim else None,
+                            aim_y=float(player_aim[1]) if player_aim else None,
+                            aim_z=float(player_aim[2]) if player_aim else None,
+                            aggression_level=aggression,
+                            round_time_seconds=None,
+                            outcome=None,
                         )
                     )
+                continue
 
         # Commit periodically to avoid huge transactions
         await db.commit()
+
+    logger.info(
+        "Series %s: %d rounds, %d placements, %d skipped (no round yet), "
+        "%d operator rows",
+        series_id,
+        rounds_added,
+        placements_added,
+        skipped_no_round,
+        await db.scalar(select(func.count()).select_from(OperatorTendency))
+        or 0,
+    )
+
+    # Persist the GRID coordinate envelope for each map touched by this series
+    for _map_id, _bb in grid_bounds.items():
+        await upsert_map_bounds(db, _map_id, _bb)
+    await db.commit()
+    logger.info(
+        "GRID bounds: %s",
+        {k: [round(v, 1) for v in bb] for k, bb in grid_bounds.items()},
+    )
 
     logger.info(f"Completed ingestion for series {series_id}")
 
@@ -342,7 +747,15 @@ async def ingest_match(db: AsyncSession, series_id: str):
 async def ingest_all():
     """Ingest all VALORANT matches in the data repo."""
     series_csv = load_csv(VAL_EVENTS_DIR / "series.csv")
-    series_ids = [row["series_id"] for row in series_csv if row.get("title") == "val"]
+    # series.csv carries event/stage/teams/file columns - there is no `title`
+    # column, so filtering on one silently matched zero rows and `--all`
+    # ingested nothing. Every row in val/series.csv is a VALORANT series; only
+    # skip rows that have no events file to read.
+    series_ids = [
+        row["series_id"]
+        for row in series_csv
+        if row.get("series_id") and row.get("file")
+    ]
     logger.info(f"Found {len(series_ids)} VALORANT series to ingest")
 
     async with AsyncSessionLocal() as db:
@@ -361,20 +774,29 @@ async def ingest_single(series_id: str):
         await ingest_match(db, series_id)
 
 
+async def run(args: argparse.Namespace) -> None:
+    # One event loop for the whole process: asyncpg binds each pooled
+    # connection to the loop that created it, so splitting init_db() and the
+    # ingestion across two asyncio.run() calls makes the second one fail with
+    # "Future attached to a different loop".
+    await init_db()
+    if args.all:
+        await ingest_all()
+    elif args.match_id:
+        await ingest_single(args.match_id)
+
+
 def main():
     parser = argparse.ArgumentParser(description="GRID ETL Pipeline")
     parser.add_argument("--match-id", type=str, help="Single series ID to ingest")
     parser.add_argument("--all", action="store_true", help="Ingest all matches")
     args = parser.parse_args()
 
-    asyncio.run(init_db())
-
-    if args.all:
-        asyncio.run(ingest_all())
-    elif args.match_id:
-        asyncio.run(ingest_single(args.match_id))
-    else:
+    if not args.all and not args.match_id:
         parser.print_help()
+        return
+
+    asyncio.run(run(args))
 
 
 if __name__ == "__main__":
