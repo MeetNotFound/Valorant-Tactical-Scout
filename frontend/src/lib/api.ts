@@ -78,11 +78,18 @@ export interface Match {
   match_id: number;
   tournament?: string;
   stage?: string;
+  scheduled_start?: string;
   team1_name?: string;
   team2_name?: string;
   map?: string;
   total_rounds: number;
   has_ability_supplement: boolean;
+}
+
+/** one dropdown row of GET /matches/tournaments */
+export interface TournamentBrief {
+  tournament: string;
+  match_count: number;
 }
 
 export interface MapBounds {
@@ -101,6 +108,8 @@ export async function getHeatmap(params: {
   ability_name?: string;
   round_min?: number;
   round_max?: number;
+  /** comma-separated match IDs; omit for "every match" */
+  match_ids?: string;
 }): Promise<HeatmapResponse> {
   const { data } = await api.get<HeatmapResponse>("/heatmap", { params });
   return data;
@@ -126,8 +135,25 @@ export async function getAgents(): Promise<Agent[]> {
   return data;
 }
 
-export async function getMatches(): Promise<Match[]> {
-  const { data } = await api.get<Match[]>("/matches");
+export async function getMatches(params?: {
+  /** free-text: tournament, stage or team name */
+  q?: string;
+  tournament?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<Match[]> {
+  const { data } = await api.get<Match[]>("/matches", { params });
+  return data;
+}
+
+export async function getTournaments(): Promise<TournamentBrief[]> {
+  const { data } = await api.get<TournamentBrief[]>("/matches/tournaments");
+  return data;
+}
+
+/** every distinct team name in ingested matches (anti-strat dropdown) */
+export async function getTeams(): Promise<string[]> {
+  const { data } = await api.get<string[]>("/matches/teams");
   return data;
 }
 

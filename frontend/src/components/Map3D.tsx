@@ -46,6 +46,8 @@ interface Map3DProps {
   onProgress?: (frac: number) => void;
   /** scrub request from the round's time slider; `seq` makes each one unique */
   seek?: { t: number; seq: number } | null;
+  /** playback rate multiplier over PLAYBACK_SPEED (0.5 = slow-mo … 4 = fast) */
+  speed?: number;
 }
 
 /** Target height of an agent model, in fitted world units. */
@@ -194,6 +196,7 @@ const Map3D: React.FC<Map3DProps> = ({
   onRoundEnd,
   onProgress,
   seek,
+  speed = 1,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scene, setScene] = useState<THREE.Scene | null>(null);
@@ -243,6 +246,8 @@ const Map3D: React.FC<Map3DProps> = ({
       : null;
   const activeTlRef = useRef<RoundTimeline | null>(null);
   const playingRef = useRef(false);
+  /** playback rate multiplier, read by the animation loop's closure */
+  const speedRef = useRef(1);
   const onRoundEndRef = useRef<(() => void) | undefined>(undefined);
   const onProgressRef = useRef<((f: number) => void) | undefined>(undefined);
   const playheadRef = useRef(0);
@@ -263,6 +268,7 @@ const Map3D: React.FC<Map3DProps> = ({
 
   activeTlRef.current = activeTl;
   playingRef.current = !!playing;
+  speedRef.current = speed;
   showCalloutNamesRef.current = showCalloutNames;
   showAimRaysRef.current = showAimRays;
   onRoundEndRef.current = onRoundEnd;
@@ -310,6 +316,17 @@ const Map3D: React.FC<Map3DProps> = ({
       get envelope() {
         return envelopeRef.current;
       },
+      // playback internals for headless verification (frame liveness, playhead)
+      get playback() {
+        return {
+          frame: frameCount,
+          playing: playingRef.current,
+          playhead: playheadRef.current,
+          ended: endedRef.current,
+          hasTl: !!activeTlRef.current,
+          speed: speedRef.current,
+        };
+      },
     };
 
     setScene(scene);
@@ -329,6 +346,8 @@ const Map3D: React.FC<Map3DProps> = ({
     let markerCursor = 0;
     let instanceToken = 0;
     let progressAcc = 0;
+    /** animate-loop heartbeat, read through __map3d.playback */
+    let frameCount = 0;
     const ringGeo = new THREE.RingGeometry(15, 22, 28);
     ringGeo.rotateX(-Math.PI / 2);
 
@@ -946,13 +965,14 @@ const Map3D: React.FC<Map3DProps> = ({
 
     const animate = () => {
       frameId = requestAnimationFrame(animate);
+      frameCount++;
       const dt = Math.min(0.1, clock.getDelta());
       mixerRef.current.forEach((mixer) => mixer.update(dt));
       controls.update();
 
       const tl = activeTlRef.current;
       if (tl) {
-        const playbackDt = dt * PLAYBACK_SPEED;
+        const playbackDt = dt * PLAYBACK_SPEED * speedRef.current;
         if (playingRef.current && !endedRef.current) {
           playheadRef.current += playbackDt;
           if (playheadRef.current >= tl.duration_s) {

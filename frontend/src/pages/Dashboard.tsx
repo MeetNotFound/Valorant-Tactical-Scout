@@ -6,6 +6,7 @@ import OperatorPanel from "@/components/OperatorPanel";
 import Timeline from "@/components/Timeline";
 import AntiStratPanel from "@/components/AntiStratPanel";
 import PlaybookPanel from "@/components/PlaybookPanel";
+import MatchPanel from "@/components/MatchPanel";
 import {
   getHeatmap,
   getEvidence,
@@ -15,11 +16,15 @@ import {
   getTimeline,
   getAntiStrat,
   getMatches,
+  getTournaments,
+  getTeams,
   AntiStratOut,
   HeatmapPoint,
+  Match,
   PlayerBrief,
   PlaybookState,
   RoundTimeline,
+  TournamentBrief,
 } from "@/lib/api";
 
 const DEFAULT_MAP = "Ascent";
@@ -70,6 +75,21 @@ const Dashboard: React.FC = () => {
   const [selfScout, setSelfScout] = useState(false);
   const [playbookOpen, setPlaybookOpen] = useState(false);
 
+  // --- match browser ------------------------------------------------------
+  const [matchesOpen, setMatchesOpen] = useState(false);
+  /** current list (search + tournament filtered, newest first) */
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [tournaments, setTournaments] = useState<TournamentBrief[]>([]);
+  const [matchQuery, setMatchQuery] = useState("");
+  const [tournament, setTournament] = useState("all");
+  /** null = every match feeds the heatmap; ids = explicit scope */
+  const [selectedMatchIds, setSelectedMatchIds] = useState<number[] | null>(
+    null
+  );
+  const [matchListLoading, setMatchListLoading] = useState(false);
+  /** round replay rate: 0.5 = slow-mo, 1 = default, 4 = fast */
+  const [speed, setSpeed] = useState(1);
+
   const durationS = timeline?.duration_s ?? 0;
   const playheadS = progress * durationS;
 
@@ -97,6 +117,10 @@ const Dashboard: React.FC = () => {
         ...(roundRange
           ? { round_min: roundRange.from, round_max: roundRange.to }
           : {}),
+        // absent = every match; an active scope sends its exact id list
+        ...(selectedMatchIds
+          ? { match_ids: selectedMatchIds.join(",") }
+          : {}),
       });
       setHeatmapPoints(data.points);
       // Remember every ability this map has seen (accumulated, because a
@@ -115,7 +139,12 @@ const Dashboard: React.FC = () => {
       });
       // `total_rounds_analyzed` counts rounds *inside the filter window* -
       // only the fully unfiltered view may rebind the round slider's bounds.
-      if (!roundRange && selectedAgent === "all" && selectedSide === "all") {
+      if (
+        !roundRange &&
+        selectedAgent === "all" &&
+        selectedSide === "all" &&
+        selectedMatchIds === null
+      ) {
         setTotalRounds(data.total_rounds_analyzed || 24);
       }
     } catch (err) {
@@ -124,7 +153,14 @@ const Dashboard: React.FC = () => {
       setLoading(false);
       setBooting(false);
     }
-  }, [mapId, selectedAgent, selectedSide, selectedAbility, roundRange]);
+  }, [
+    mapId,
+    selectedAgent,
+    selectedSide,
+    selectedAbility,
+    roundRange,
+    selectedMatchIds,
+  ]);
 
   const fetchEvidence = useCallback(async () => {
     try {
@@ -152,6 +188,66 @@ const Dashboard: React.FC = () => {
     setHeatmapPoints([]);
   }, [mapId]);
 
+  // Match browser list: fetched while the panel is open, debounced on the
+  // free-text query so typing "Masters" doesn't fire a request per keystroke.
+  useEffect(() => {
+    if (!matchesOpen) return;
+    const timer = window.setTimeout(
+      async () => {
+        setMatchListLoading(true);
+        try {
+          const data = await getMatches({
+            q: matchQuery || undefined,
+            tournament: tournament !== "all" ? tournament : undefined,
+            limit: 200,
+          });
+          setMatches(data);
+        } catch (err) {
+          console.warn("Failed to fetch match list", err);
+        } finally {
+          setMatchListLoading(false);
+        }
+      },
+      matchQuery ? 300 : 0
+    );
+    return () => window.clearTimeout(timer);
+  }, [matchesOpen, matchQuery, tournament]);
+
+  /** picking a tournament scopes the heatmap to all of its matches at once */
+  const handleTournamentChange = useCallback((t: string) => {
+    setTournament(t);
+    if (t === "all") {
+      setSelectedMatchIds(null);
+      return;
+    }
+    getMatches({ tournament: t, limit: 200 })
+      .then((ms) => setSelectedMatchIds(ms.map((m) => m.match_id)))
+      .catch((err) => console.warn("Failed to scope tournament", err));
+  }, []);
+
+  /** unchecking from "all matches" builds the set from what's on screen */
+  const handleToggleMatch = useCallback(
+    (id: number) => {
+      setSelectedMatchIds((prev) => {
+        const base = prev ?? matches.map((m) => m.match_id);
+        return base.includes(id)
+          ? base.filter((x) => x !== id)
+          : [...base, id];
+      });
+    },
+    [matches]
+  );
+
+  const handleSelectShown = useCallback(
+    () => setSelectedMatchIds(matches.map((m) => m.match_id)),
+    [matches]
+  );
+
+  const handleResetMatches = useCallback(() => {
+    setTournament("all");
+    setSelectedMatchIds(null);
+  }, []);
+
   useEffect(() => {
     fetchHeatmap();
     fetchEvidence();
@@ -159,16 +255,12 @@ const Dashboard: React.FC = () => {
     getPlayers()
       .then(setPlayers)
       .catch((err) => console.warn("Failed to load players", err));
-    getMatches()
-      .then((ms) => {
-        const names = new Set<string>();
-        for (const m of ms) {
-          if (m.team1_name) names.add(m.team1_name);
-          if (m.team2_name) names.add(m.team2_name);
-        }
-        setTeams(Array.from(names).sort((a, b) => a.localeCompare(b)));
-      })
+    getTeams()
+      .then(setTeams)
       .catch((err) => console.warn("Failed to load teams", err));
+    getTournaments()
+      .then(setTournaments)
+      .catch((err) => console.warn("Failed to load tournaments", err));
   }, [fetchHeatmap, fetchEvidence, fetchAgents]);
 
   // Anti-strat: refetch whenever the panel opens or the team changes.
@@ -388,6 +480,7 @@ const Dashboard: React.FC = () => {
         onRoundEnd={handleRoundEnd}
         onProgress={handleProgress}
         seek={seekReq}
+        speed={speed}
       />
 
       <FilterBar
@@ -408,6 +501,9 @@ const Dashboard: React.FC = () => {
         onPlaybookToggle={() => setPlaybookOpen((v) => !v)}
         selfScout={selfScout}
         onSelfScoutToggle={handleSelfScout}
+        matchesOpen={matchesOpen}
+        onMatchesToggle={() => setMatchesOpen((v) => !v)}
+        scopedMatchCount={selectedMatchIds?.length}
         selectedMap={mapId}
         selectedAgent={selectedAgent}
         selectedSide={selectedSide}
@@ -428,6 +524,8 @@ const Dashboard: React.FC = () => {
         hasReplay={!!timeline}
         playheadS={timeline ? playheadS : 0}
         onSeek={handleSeek}
+        speed={speed}
+        onSpeedChange={setSpeed}
       />
 
       <EvidencePanel evidence={evidence} />
@@ -447,6 +545,22 @@ const Dashboard: React.FC = () => {
         onClose={() => setPlaybookOpen(false)}
         currentState={playbookState}
         onLoad={handlePlaybookLoad}
+      />
+
+      <MatchPanel
+        open={matchesOpen}
+        onClose={() => setMatchesOpen(false)}
+        matches={matches}
+        tournaments={tournaments}
+        loading={matchListLoading}
+        query={matchQuery}
+        onQueryChange={setMatchQuery}
+        tournament={tournament}
+        onTournamentChange={handleTournamentChange}
+        selectedIds={selectedMatchIds}
+        onToggleMatch={handleToggleMatch}
+        onSelectShown={handleSelectShown}
+        onResetAll={handleResetMatches}
       />
 
       {operatorProfile && <OperatorPanel profile={operatorProfile} />}

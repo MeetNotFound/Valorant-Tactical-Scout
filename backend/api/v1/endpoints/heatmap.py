@@ -24,11 +24,13 @@ def _placement_query(
     ability_name: Optional[str],
     round_min: Optional[int],
     round_max: Optional[int],
+    match_ids: Optional[List[int]] = None,
 ):
     """Placements joined to their round/game/map/agent/player, with the
     requested filters applied. `ability_name` is optional so the caller can
     ask for the *unfiltered* ability list (for the UI dropdown) while the
-    points themselves honour the filter."""
+    points themselves honour the filter. `match_ids` scopes the heat to an
+    explicit set of matches (the match browser's selection)."""
     bin_size = 100
     stmt = (
         select(
@@ -45,6 +47,8 @@ def _placement_query(
         .join(Player, UtilityPlacement.player_id == Player.player_id)
         .where(Map.map_id.ilike(map_id))
     )
+    if match_ids is not None:
+        stmt = stmt.where(Game.match_id.in_(match_ids))
     if side:
         stmt = stmt.where(Round.side == side)
     if agent_id:
@@ -67,6 +71,11 @@ async def get_heatmap(
     ability_name: Optional[str] = Query(None, description="Ability name"),
     round_min: Optional[int] = Query(None),
     round_max: Optional[int] = Query(None),
+    match_ids: Optional[str] = Query(
+        None,
+        description="comma-separated match IDs to scope the heat to "
+        "(the match browser's selection); empty string = no matches",
+    ),
     limit: int = Query(20000, le=50000),
 ):
     """Utility placement heatmap, binned into 100-unit (1 m) cells.
@@ -81,8 +90,15 @@ async def get_heatmap(
     deterministic: hottest cells first, so `limit` trims cold outliers
     rather than chopping the map in half.
     """
+    # Absent param = every match; present (even empty) = exactly these IDs.
+    # The match browser only sends it once a scope is active, so an empty
+    # selection deliberately renders no heat instead of silently all of it.
+    ids: Optional[List[int]] = None
+    if match_ids is not None:
+        ids = [int(x) for x in match_ids.split(",") if x.strip().isdigit()]
+
     placements = _placement_query(
-        map_id, side, agent_id, ability_name, round_min, round_max
+        map_id, side, agent_id, ability_name, round_min, round_max, ids
     ).subquery("placements")
 
     grouped = (
@@ -174,7 +190,7 @@ async def get_heatmap(
     # Every ability seen in the window, ignoring `ability_name`: the UI keeps
     # its dropdown populated while the user filters the points by one of them.
     ability_rows = _placement_query(
-        map_id, side, agent_id, None, round_min, round_max
+        map_id, side, agent_id, None, round_min, round_max, ids
     ).subquery("ability_rows")
     abilities_stmt = select(func.distinct(ability_rows.c.ability))
     abilities = sorted(
@@ -188,6 +204,8 @@ async def get_heatmap(
         .join(Map, Game.map_id == Map.map_id)
         .where(Map.map_id.ilike(map_id))
     )
+    if ids is not None:
+        total_stmt = total_stmt.where(Game.match_id.in_(ids))
     total_result = await db.execute(total_stmt)
     total_rounds = total_result.scalar() or 0
 

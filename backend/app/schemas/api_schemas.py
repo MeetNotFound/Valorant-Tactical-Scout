@@ -7,6 +7,7 @@ class MatchOut(BaseModel):
     match_id: int
     tournament: Optional[str] = None
     stage: Optional[str] = None
+    scheduled_start: Optional[datetime] = None
     team1_name: Optional[str] = None
     team2_name: Optional[str] = None
     map: Optional[str] = None
@@ -14,6 +15,13 @@ class MatchOut(BaseModel):
     has_ability_supplement: bool = False
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class TournamentBriefOut(BaseModel):
+    """One dropdown row for the match browser."""
+
+    tournament: str
+    match_count: int = 0
 
 
 class HeatmapPointOut(BaseModel):

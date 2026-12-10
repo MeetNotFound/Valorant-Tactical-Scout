@@ -20,6 +20,11 @@ interface FilterBarProps {
   onPlaybookToggle?: () => void;
   selfScout?: boolean;
   onSelfScoutToggle?: () => void;
+  /** match browser: search events/teams and scope the heatmap */
+  matchesOpen?: boolean;
+  onMatchesToggle?: () => void;
+  /** matches currently feeding the heatmap (null/undefined = all) */
+  scopedMatchCount?: number | null;
   selectedMap: string;
   selectedAgent: string;
   selectedSide: string;
@@ -57,6 +62,9 @@ const FilterBar: React.FC<FilterBarProps> = ({
   onPlaybookToggle,
   selfScout,
   onSelfScoutToggle,
+  matchesOpen,
+  onMatchesToggle,
+  scopedMatchCount,
   selectedMap,
   selectedAgent,
   selectedSide,
@@ -180,6 +188,16 @@ const FilterBar: React.FC<FilterBarProps> = ({
 
       <div className="w-px h-6 bg-gray-700 mx-1" aria-hidden />
 
+      <button
+        onClick={onMatchesToggle}
+        className={toolCls(!!matchesOpen, "bg-rose-500/90 border-rose-400 text-black")}
+        title="Match browser: search events or teams, scope the heatmap to a tournament"
+      >
+        🗂️ Matches
+        {scopedMatchCount != null && (
+          <span className="ml-1 font-mono">{scopedMatchCount}</span>
+        )}
+      </button>
       <button
         onClick={onAntiStratToggle}
         className={toolCls(!!antiStratOpen, "bg-purple-500/90 border-purple-400 text-black")}

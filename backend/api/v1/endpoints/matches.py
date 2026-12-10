@@ -1,19 +1,50 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, or_
 
 from app.db.session import get_db
 from app.models.sql_models import Match, Game, Map
-from app.schemas.api_schemas import MatchOut
+from app.schemas.api_schemas import MatchOut, TournamentBriefOut
 
 router = APIRouter()
+
+
+@router.get("/tournaments", response_model=List[TournamentBriefOut])
+async def list_tournaments(db: AsyncSession = Depends(get_db)):
+    """Distinct tournaments with match counts - feeds the match browser's
+    dropdown so a whole event (e.g. one Masters) can be scoped in one click."""
+    stmt = (
+        select(Match.tournament, func.count(Match.match_id).label("n"))
+        .where(Match.tournament.isnot(None))
+        .group_by(Match.tournament)
+        .order_by(Match.tournament.asc())
+    )
+    rows = (await db.execute(stmt)).all()
+    return [
+        TournamentBriefOut(tournament=r.tournament, match_count=r.n) for r in rows
+    ]
+
+
+@router.get("/teams", response_model=List[str])
+async def list_teams(db: AsyncSession = Depends(get_db)):
+    """Every distinct team name in ingested matches - feeds the anti-strat
+    dropdown (paging /matches for all 857 rows just to collect names would
+    be wasteful, and the limit caps at 200 anyway)."""
+    stmt = select(Match.team1_name).where(Match.team1_name.isnot(None)).union(
+        select(Match.team2_name).where(Match.team2_name.isnot(None))
+    )
+    rows = (await db.execute(stmt)).scalars().all()
+    return sorted(rows, key=str.lower)
 
 
 @router.get("", response_model=List[MatchOut])
 async def list_matches(
     db: AsyncSession = Depends(get_db),
     tournament: Optional[str] = Query(None),
+    q: Optional[str] = Query(
+        None, description="free-text search: tournament, stage or team name"
+    ),
     map_id: Optional[str] = Query(None),
     limit: int = Query(50, le=200),
     offset: int = Query(0, ge=0),
@@ -24,10 +55,27 @@ async def list_matches(
 
     if tournament:
         stmt = stmt.where(Match.tournament.ilike(f"%{tournament}%"))
+    if q:
+        like = f"%{q}%"
+        stmt = stmt.where(
+            or_(
+                Match.tournament.ilike(like),
+                Match.stage.ilike(like),
+                Match.team1_name.ilike(like),
+                Match.team2_name.ilike(like),
+            )
+        )
     if map_id:
         stmt = stmt.where(Map.map_id.ilike(map_id))
 
-    stmt = stmt.distinct().limit(limit).offset(offset)
+    # Newest first: a search for an event name lists the most recent edition
+    # on top, and a tournament's own matches read backwards from the final.
+    stmt = (
+        stmt.distinct()
+        .order_by(Match.scheduled_start.desc().nullslast(), Match.match_id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
     result = await db.execute(stmt)
     matches = result.scalars().all()
     return matches

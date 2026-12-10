@@ -15,6 +15,9 @@ interface TimelineProps {
   playheadS?: number;
   /** jump the round's playback to `t` seconds */
   onSeek?: (t: number) => void;
+  /** playback rate multiplier: 0.5 = slow-mo, 1 = default, 4 = fast */
+  speed?: number;
+  onSpeedChange?: (speed: number) => void;
 }
 
 function clock(seconds: number): string {
@@ -35,6 +38,8 @@ const Timeline: React.FC<TimelineProps> = ({
   hasReplay = false,
   playheadS = 0,
   onSeek,
+  speed = 1,
+  onSpeedChange,
 }) => {
   const handleSliderChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -81,6 +86,31 @@ const Timeline: React.FC<TimelineProps> = ({
           <span className="text-[10px] font-mono text-gray-400 w-9 text-right">
             {clock(durationS)}
           </span>
+        </div>
+      )}
+      {hasReplay && onSpeedChange && (
+        <div className="flex items-center gap-1 mb-2">
+          <span className="text-[10px] text-gray-400 mr-1">Speed</span>
+          {[0.5, 1, 2, 4].map((s) => (
+            <button
+              key={s}
+              onClick={() => onSpeedChange(s)}
+              className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors ${
+                speed === s
+                  ? "bg-blue-600 border-blue-500 text-white"
+                  : "bg-gray-800 border-gray-600 text-gray-300 hover:border-gray-400"
+              }`}
+              title={
+                s < 1
+                  ? "Slow motion"
+                  : s === 1
+                    ? "Normal playback"
+                    : `${s}x fast forward`
+              }
+            >
+              {s}×
+            </button>
+          ))}
         </div>
       )}
       <input
