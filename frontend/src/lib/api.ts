@@ -23,6 +23,8 @@ export interface HeatmapPoint {
 export interface HeatmapResponse {
   map_id: string;
   points: HeatmapPoint[];
+  /** Every ability in the filter window, regardless of `ability_name`. */
+  abilities?: string[];
   total_rounds_analyzed: number;
 }
 
@@ -32,6 +34,8 @@ export interface OperatorPosition {
   aggression_level: number;
   round_time_seconds: number;
   count: number;
+  aim_x?: number | null;
+  aim_y?: number | null;
 }
 
 export interface OperatorProfile {
@@ -40,8 +44,16 @@ export interface OperatorProfile {
   agent?: string;
   operator_buy_rate: number;
   total_rounds: number;
+  operator_rounds?: number;
+  aggression_avg?: number | null;
   positions: OperatorPosition[];
   preferred_angles: any[];
+}
+
+export interface PlayerBrief {
+  player_id: string;
+  name?: string;
+  team?: string;
 }
 
 export interface Evidence {
@@ -99,6 +111,11 @@ export async function getOperatorProfile(playerId: string): Promise<OperatorProf
   return data;
 }
 
+export async function getPlayers(): Promise<PlayerBrief[]> {
+  const { data } = await api.get<PlayerBrief[]>("/operator/players");
+  return data;
+}
+
 export async function getEvidence(): Promise<Evidence> {
   const { data } = await api.get<Evidence>("/evidence");
   return data;
@@ -117,4 +134,125 @@ export async function getMatches(): Promise<Match[]> {
 export async function getMaps(): Promise<MapBounds[]> {
   const { data } = await api.get<MapBounds[]>("/maps");
   return data;
+}
+
+// --- round playback timeline ---------------------------------------------
+
+export interface TimelinePlayer {
+  player_id: string;
+  name?: string;
+  agent_id?: string;
+  team_id?: string;
+  side?: string;
+}
+
+export interface TimelineFrame {
+  /** seconds after the round started */
+  t: number;
+  /** flat [x0, y0, x1, y1, ...] aligned to `players`; null = unknown */
+  p: (number | null)[];
+  /** flat aim direction [vx0, vy0, ...] from GRID `view` (pre-aim rays) */
+  v?: (number | null)[];
+}
+
+export interface TimelineEvent {
+  /** seconds after the round started */
+  t: number;
+  type: "ability" | "kill" | "plant" | "defuse" | "round_end";
+  player_id?: string;
+  target_id?: string;
+  ability?: string;
+  category?: string;
+  x?: number;
+  y?: number;
+}
+
+export interface RoundTimeline {
+  map_id: string;
+  round_number: number;
+  game_id: string;
+  match_id: number;
+  duration_s: number;
+  players: TimelinePlayer[];
+  frames: TimelineFrame[];
+  events: TimelineEvent[];
+  winner_team_id?: string;
+  bomb_planted: boolean;
+}
+
+export async function getTimeline(
+  map_id: string,
+  round_number: number
+): Promise<RoundTimeline> {
+  const { data } = await api.get<RoundTimeline>("/timeline", {
+    params: { map_id, round_number },
+  });
+  return data;
+}
+
+// --- anti-strat rules engine ---------------------------------------------
+
+export interface AntiStratFinding {
+  key: string;
+  title: string;
+  detail: string;
+  severity: "good" | "info" | "warn";
+  value?: number | null;
+}
+
+export interface AntiStratOut {
+  team?: string | null;
+  findings: AntiStratFinding[];
+}
+
+export async function getAntiStrat(
+  team?: string
+): Promise<AntiStratOut> {
+  const { data } = await api.get<AntiStratOut>("/antistrat", {
+    params: team ? { team } : {},
+  });
+  return data;
+}
+
+// --- coach playbook (localStorage) ---------------------------------------
+
+export interface PlaybookState {
+  mapId: string;
+  agent: string;
+  side: string;
+  ability: string;
+  player: string;
+  roundFrom: number;
+  roundTo: number;
+  antiTeam: string;
+  selfScout: boolean;
+}
+
+export interface PlaybookEntry {
+  id: string;
+  name: string;
+  savedAt: number;
+  notes: string;
+  state: PlaybookState;
+}
+
+const PLAYBOOK_KEY = "valscout.playbooks.v1";
+
+export function loadPlaybooks(): PlaybookEntry[] {
+  try {
+    const raw = localStorage.getItem(PLAYBOOK_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePlaybooks(list: PlaybookEntry[]): void {
+  try {
+    localStorage.setItem(PLAYBOOK_KEY, JSON.stringify(list));
+  } catch (err) {
+    console.warn("Playbook storage full?", err);
+  }
 }

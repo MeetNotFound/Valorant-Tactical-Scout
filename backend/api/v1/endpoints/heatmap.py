@@ -1,7 +1,7 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, text, and_
+from sqlalchemy import select, func
 
 from app.db.session import get_db
 from app.models.sql_models import (
@@ -17,33 +17,26 @@ from app.schemas.api_schemas import HeatmapOut, HeatmapPointOut
 router = APIRouter()
 
 
-@router.get("", response_model=HeatmapOut)
-async def get_heatmap(
-    db: AsyncSession = Depends(get_db),
-    map_id: str = Query(..., description="Map name, e.g. Ascent"),
-    side: Optional[str] = Query(None, description="attack or defend"),
-    agent_id: Optional[str] = Query(None, description="Agent ID"),
-    ability_name: Optional[str] = Query(None, description="Ability name"),
-    round_min: Optional[int] = Query(None),
-    round_max: Optional[int] = Query(None),
-    limit: int = Query(5000, le=50000),
+def _placement_query(
+    map_id: str,
+    side: Optional[str],
+    agent_id: Optional[str],
+    ability_name: Optional[str],
+    round_min: Optional[int],
+    round_max: Optional[int],
 ):
-    # Bin coordinates into 100-unit zones for heatmap visualization
+    """Placements joined to their round/game/map/agent/player, with the
+    requested filters applied. `ability_name` is optional so the caller can
+    ask for the *unfiltered* ability list (for the UI dropdown) while the
+    points themselves honour the filter."""
     bin_size = 100
-    x_bin = func.floor(UtilityPlacement.cast_x / bin_size) * bin_size
-    y_bin = func.floor(UtilityPlacement.cast_y / bin_size) * bin_size
-    z_bin = func.floor(UtilityPlacement.cast_z / bin_size) * bin_size
-
-    # Base query joining placements -> rounds -> games -> maps -> agents -> players
     stmt = (
         select(
-            x_bin.label("x"),
-            y_bin.label("y"),
-            z_bin.label("z"),
-            Agent.name.label("agent"),
+            (func.floor(UtilityPlacement.cast_x / bin_size) * bin_size).label("cx"),
+            (func.floor(UtilityPlacement.cast_y / bin_size) * bin_size).label("cy"),
+            (func.floor(UtilityPlacement.cast_z / bin_size) * bin_size).label("cz"),
             UtilityPlacement.ability_name.label("ability"),
-            func.count().label("round_count"),
-            func.count().label("sample_size"),
+            Agent.name.label("agent"),
         )
         .join(Round, UtilityPlacement.round_id == Round.round_id)
         .join(Game, Round.game_id == Game.game_id)
@@ -51,15 +44,7 @@ async def get_heatmap(
         .join(Agent, UtilityPlacement.agent_id == Agent.agent_id)
         .join(Player, UtilityPlacement.player_id == Player.player_id)
         .where(Map.map_id.ilike(map_id))
-        .group_by(
-            x_bin,
-            y_bin,
-            z_bin,
-            Agent.name,
-            UtilityPlacement.ability_name,
-        )
     )
-
     if side:
         stmt = stmt.where(Round.side == side)
     if agent_id:
@@ -70,25 +55,131 @@ async def get_heatmap(
         stmt = stmt.where(Round.round_number >= round_min)
     if round_max is not None:
         stmt = stmt.where(Round.round_number <= round_max)
+    return stmt
 
-    stmt = stmt.limit(limit)
+
+@router.get("", response_model=HeatmapOut)
+async def get_heatmap(
+    db: AsyncSession = Depends(get_db),
+    map_id: str = Query(..., description="Map name, e.g. Ascent"),
+    side: Optional[str] = Query(None, description="attack or defend"),
+    agent_id: Optional[str] = Query(None, description="Agent ID"),
+    ability_name: Optional[str] = Query(None, description="Ability name"),
+    round_min: Optional[int] = Query(None),
+    round_max: Optional[int] = Query(None),
+    limit: int = Query(20000, le=50000),
+):
+    """Utility placement heatmap, binned into 100-unit (1 m) cells.
+
+    Points are one per *cell*, carrying that cell's dominant ability/agent
+    and the cell's total cast count as intensity. The previous shape (one row
+    per cell x agent x ability) had ~97k groups on Haven against an unordered
+    LIMIT 5000, so the client only ever saw an arbitrary ~5% slice of the
+    data - which is why the layer looked like a lopsided blob instead of a
+    map-wide heat field. Aggregating to cells keeps every occupied cell in
+    the response (Haven tops out near 14k) and makes the ordering
+    deterministic: hottest cells first, so `limit` trims cold outliers
+    rather than chopping the map in half.
+    """
+    placements = _placement_query(
+        map_id, side, agent_id, ability_name, round_min, round_max
+    ).subquery("placements")
+
+    grouped = (
+        select(
+            placements.c.cx,
+            placements.c.cy,
+            placements.c.cz,
+            placements.c.ability,
+            placements.c.agent,
+            func.count().label("c"),
+        )
+        .group_by(
+            placements.c.cx,
+            placements.c.cy,
+            placements.c.cz,
+            placements.c.ability,
+            placements.c.agent,
+        )
+        .subquery("grouped")
+    )
+
+    # Dominant ability/agent per cell: rank the (cell, ability, agent) groups
+    # inside each cell, then keep rank 1 and sum the rest into the cell total.
+    ranked = (
+        select(
+            grouped.c.cx,
+            grouped.c.cy,
+            grouped.c.cz,
+            grouped.c.ability,
+            grouped.c.agent,
+            grouped.c.c,
+            func.row_number()
+            .over(
+                partition_by=[grouped.c.cx, grouped.c.cy, grouped.c.cz],
+                order_by=[grouped.c.c.desc(), grouped.c.ability.asc()],
+            )
+            .label("rn"),
+        )
+        .subquery("ranked")
+    )
+
+    cell_total = func.sum(ranked.c.c).label("total")
+    stmt = (
+        select(
+            ranked.c.cx.label("x"),
+            ranked.c.cy.label("y"),
+            ranked.c.cz.label("z"),
+            cell_total,
+            ranked.c.ability,
+            ranked.c.agent,
+        )
+        .where(ranked.c.rn == 1)
+        .group_by(
+            ranked.c.cx,
+            ranked.c.cy,
+            ranked.c.cz,
+            ranked.c.ability,
+            ranked.c.agent,
+        )
+        .order_by(
+            func.sum(ranked.c.c).desc(),
+            ranked.c.cx.asc(),
+            ranked.c.cy.asc(),
+        )
+        .limit(limit)
+    )
 
     result = await db.execute(stmt)
     rows = result.all()
+
+    # Normalise against the busiest cell in *this* response so the cool ->
+    # warm ramp always spans its full range, whatever filter narrowed it.
+    peak = max((r.total for r in rows), default=0) or 1
 
     points = [
         HeatmapPointOut(
             x=float(r.x),
             y=float(r.y),
             z=float(r.z or 0),
-            intensity=min(1.0, r.round_count / 20.0),
+            intensity=min(1.0, r.total / peak),
             agent=r.agent,
             ability=r.ability,
-            round_count=r.round_count,
-            sample_size=r.sample_size,
+            round_count=r.total,
+            sample_size=r.total,
         )
         for r in rows
     ]
+
+    # Every ability seen in the window, ignoring `ability_name`: the UI keeps
+    # its dropdown populated while the user filters the points by one of them.
+    ability_rows = _placement_query(
+        map_id, side, agent_id, None, round_min, round_max
+    ).subquery("ability_rows")
+    abilities_stmt = select(func.distinct(ability_rows.c.ability))
+    abilities = sorted(
+        a for a in (await db.execute(abilities_stmt)).scalars().all() if a
+    )
 
     # Count total rounds analyzed for evidence panel
     total_stmt = (
@@ -103,5 +194,6 @@ async def get_heatmap(
     return HeatmapOut(
         map_id=map_id,
         points=points,
+        abilities=abilities,
         total_rounds_analyzed=total_rounds,
     )

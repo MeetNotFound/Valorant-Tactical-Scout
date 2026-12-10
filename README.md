@@ -23,15 +23,18 @@ A full-stack 3D tactical analysis platform for VALORANT esports coaches. Ingests
 ## Architecture
 
 ```
-D:\Hackathon\valorant-scout\
+D:\Hackathon\Valorant-Tactical-Scout\
 ├── backend/                 # FastAPI + Python + SQLAlchemy + PostGIS
 ├── etl/                     # GRID .zst stream parser → PostgreSQL
 ├── frontend/                # React + TypeScript + Three.js + Vite
-│   ├── public/models/       # Agent & map GLB files (symlinked locally)
 │   └── src/
 ├── docker-compose.yml       # Postgres + backend + frontend
 └── README.md
 ```
+
+Model assets live next to the repo in `D:\Hackathon\Models` and are mounted
+read-only into the frontend container (`../Models:/app/public/models`), so no
+symlinks are required.
 
 ---
 
@@ -62,27 +65,20 @@ cd stl-hackathon-2026-grid-starter
 git sparse-checkout set val val-ability-supplements meta
 ```
 
-### 2. Symlink model assets
+### 2. Run with Docker
 ```bash
-cd D:\Hackathon\valorant-scout\frontend\public
-mklink /D models D:\Hackathon\Models
-```
-This maps `frontend/public/models/agents/` → `D:\Hackathon\Models\Agents\` and `frontend/public/models/maps/` → `D:\Hackathon\Models\Maps\`.
-
-### 3. Run with Docker
-```bash
-cd D:\Hackathon\valorant-scout
-docker-compose up --build
+cd D:\Hackathon\Valorant-Tactical-Scout
+docker compose up -d
 ```
 - Frontend: http://localhost:5173
 - Backend API: http://localhost:8000
 - API Docs: http://localhost:8000/docs
 
-### 4. Ingest data
+### 3. Ingest data
 ```bash
-docker exec valorant_backend python etl/ingest_grid.py --match-id 2748743
-# or ingest all:
-docker exec valorant_backend python etl/ingest_grid.py --all
+docker compose exec -T backend python /etl/ingest_grid.py --match-id 2748743
+# or ingest all series (long-running, commits per series):
+docker compose exec -T backend python /etl/ingest_grid.py --all
 ```
 
 ---

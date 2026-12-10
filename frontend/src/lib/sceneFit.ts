@@ -63,6 +63,28 @@ export interface MapFit {
   box: THREE.Box3;
   /** ground height field, in world space */
   heightField: HeightField | null;
+  /**
+   * Source-frame height the fit subtracted: worldY = (srcY - groundY) * scale.
+   * Needed to express a cut-away height (given in the map's own frame) in
+   * world units.
+   */
+  groundY: number;
+  /**
+   * Source-frame point the fit maps onto the world origin:
+   *   world = (src - origin) * scale
+   * (origin.y is `groundY`). Needed to put anything given in the map's own
+   * frame - a cut height, a callout label's spot - into world space without
+   * going back through the fit.
+   */
+  origin: THREE.Vector3;
+  /**
+   * Direct GRID -> world projection, present when the map ships its own
+   * calibrated frame (the callouts format). Takes precedence over the
+   * envelope mapping in gridToWorld(): the telemetry bbox is only an
+   * approximation of the playable bounds, while the calibrated affine
+   * lands points on the actual floor (97.5% vs 47% for Ascent).
+   */
+  project?: (gx: number, gy: number) => { x: number; y: number; z: number };
 }
 
 interface HeightField {
@@ -261,8 +283,16 @@ export function sampleHeight(
  *
  * Must be called while `root` is already in the scene graph: it reads world
  * matrices, rewrites `root.scale` / `root.position`, then re-reads them.
+ *
+ * `gridToSource`, when given, maps GRID telemetry into the map's *source*
+ * frame (the coordinates the loader produced, before the fit transform) and
+ * is used to build MapFit.project - a calibrated replacement for the
+ * envelope mapping.
  */
-export function fitLevel(root: THREE.Object3D): MapFit {
+export function fitLevel(
+  root: THREE.Object3D,
+  gridToSource?: (gx: number, gy: number) => { x: number; z: number }
+): MapFit {
   // --- pass 1: ground footprint + typical ground height (original coords) --
   const ground = new THREE.Box3();
   const groundYs: number[] = [];
@@ -406,7 +436,25 @@ export function fitLevel(root: THREE.Object3D): MapFit {
     if (Math.max(_sz.x, _sz.z) > 400) mesh.visible = false;
   });
 
-  return { scale, halfX, halfZ, box, heightField };
+  const project = gridToSource
+    ? (gx: number, gy: number) => {
+        const s = gridToSource(gx, gy);
+        const x = (s.x - cx) * scale;
+        const z = (s.z - cz) * scale;
+        return { x, y: sampleHeight(heightField, x, z) ?? 0, z };
+      }
+    : undefined;
+
+  return {
+    scale,
+    halfX,
+    halfZ,
+    box,
+    heightField,
+    groundY: medianY,
+    origin: new THREE.Vector3(cx, medianY, cz),
+    project,
+  };
 }
 
 /**
@@ -419,9 +467,19 @@ export function fitLevel(root: THREE.Object3D): MapFit {
 export function gridToWorld(
   gx: number,
   gy: number,
-  envelope: GridEnvelope,
+  envelope: GridEnvelope | null,
   fit: MapFit
 ): { x: number; y: number; z: number } {
+  // A calibrated frame (callouts maps) beats the envelope approximation.
+  if (fit.project) return fit.project(gx, gy);
+  if (!envelope) {
+    return {
+      x: (fit.box.min.x + fit.box.max.x) / 2,
+      y: 0,
+      z: (fit.box.min.z + fit.box.max.z) / 2,
+    };
+  }
+
   const [tx, tz] = gridToMapAxes(gx, gy);
 
   // GRID envelope expressed in the same (already transformed) axes.

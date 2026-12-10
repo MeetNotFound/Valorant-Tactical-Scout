@@ -22,7 +22,7 @@ from typing import Dict, List, Optional, Any
 
 import zstandard
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
+from sqlalchemy import select, func, update
 
 # Add backend to path so we can import app modules.
 # Works both in the repo layout (etl/ next to backend/) and in the container
@@ -236,6 +236,16 @@ async def seed_metadata(db: AsyncSession):
     logger.info(f"Seeded agents from characters.csv")
 
 
+# game_id -> games.csv row (VAL rows only). Telemetry references game_ids that
+# are absent from games.csv; those have no map/team metadata, so every FK that
+# hangs off the games table (rounds, rosters) must skip them instead of
+# aborting the whole series.
+GAME_INFO: Dict[str, dict] = {}
+for _row in load_csv(META_DIR / "games.csv"):
+    if _row.get("title") == "val" and _row.get("game_id"):
+        GAME_INFO[_row["game_id"]] = _row
+
+
 async def ingest_match(db: AsyncSession, series_id: str):
     """Ingest a single GRID match series into the database."""
     events_file = VAL_EVENTS_DIR / f"events_{series_id}_grid.jsonl.zst"
@@ -257,28 +267,45 @@ async def ingest_match(db: AsyncSession, series_id: str):
 
     match_id = int(series_id)
 
-    # Upsert match
-    existing = await db.execute(select(Match).where(Match.match_id == match_id))
-    if not existing.scalar_one_or_none():
-        db.add(
-            Match(
-                match_id=match_id,
-                tournament=series_row.get("event") if series_row else None,
-                stage=series_row.get("stage") if series_row else None,
-                scheduled_start=parse_ts(series_row.get("scheduled_start")) if series_row else None,
-                team1_name=series_row.get("teams").split(" vs ")[0] if series_row and " vs " in series_row.get("teams", "") else None,
-                team2_name=series_row.get("teams").split(" vs ")[1] if series_row and " vs " in series_row.get("teams", "") else None,
-                total_rounds=0,
-            )
-        )
-        await db.commit()
-
     # First pass: collect games and rosters from meta/games.csv and meta/rosters.csv
     games_csv = load_csv(META_DIR / "games.csv")
     rosters_csv = load_csv(META_DIR / "rosters.csv")
 
     match_games = [g for g in games_csv if g.get("title") == "val" and g.get("series_id") == series_id]
     match_rosters = [r for r in rosters_csv if r.get("series_id") == series_id]
+
+    # Upsert match. Team ids come from games.csv - the anti-strat rules
+    # engine compares Round.winner_team_id against them to score wins.
+    existing = await db.execute(select(Match).where(Match.match_id == match_id))
+    match_row = existing.scalar_one_or_none()
+    if match_row is None:
+        t1 = match_games[0] if match_games else {}
+        db.add(
+            Match(
+                match_id=match_id,
+                tournament=series_row.get("event") if series_row else None,
+                stage=series_row.get("stage") if series_row else None,
+                scheduled_start=parse_ts(series_row.get("scheduled_start")) if series_row else None,
+                team1_id=t1.get("team1_id"),
+                team2_id=t1.get("team2_id"),
+                team1_name=series_row.get("teams").split(" vs ")[0] if series_row and " vs " in series_row.get("teams", "") else None,
+                team2_name=series_row.get("teams").split(" vs ")[1] if series_row and " vs " in series_row.get("teams", "") else None,
+                total_rounds=0,
+            )
+        )
+        await db.commit()
+    elif match_games and not match_row.team1_id:
+        # backfill matches written by older runs (NULL team ids made every
+        # anti-strat win rate read 0%)
+        await db.execute(
+            update(Match)
+            .where(Match.match_id == match_id, Match.team1_id.is_(None))
+            .values(
+                team1_id=match_games[0].get("team1_id"),
+                team2_id=match_games[0].get("team2_id"),
+            )
+        )
+        await db.commit()
 
     # Insert games
     for g in match_games:
@@ -331,7 +358,9 @@ async def ingest_match(db: AsyncSession, series_id: str):
                     player_id=r["player_id"],
                     team_id=r.get("team_id"),
                     side=r.get("side"),
-                    character_id=r.get("character_id"),
+                    # '' would violate rosters_character_id_fkey (empty
+                    # string is not a valid agents.agent_id)
+                    character_id=r.get("character_id") or None,
                     character_name=r.get("character_name"),
                 )
             )
@@ -372,9 +401,16 @@ async def ingest_match(db: AsyncSession, series_id: str):
         side: Optional[str] = None,
         winner_team_id: Optional[str] = None,
         bomb_planted: bool = False,
-    ) -> str:
-        """Insert the round row if we have not seen it yet."""
+    ) -> Optional[str]:
+        """Insert the round row if we have not seen it yet.
+
+        Returns None when the game is not listed in games.csv - the feed
+        references game_ids that were never seeded, and inserting rounds for
+        them trips rounds_game_id_fkey and aborts the whole series.
+        """
         nonlocal rounds_added
+        if game_id not in GAME_INFO:
+            return None
         round_id = f"{series_id}_{game_id}_{round_num}"
         if round_id in round_cache:
             # backfill winner / side if we learn them later
@@ -383,7 +419,8 @@ async def ingest_match(db: AsyncSession, series_id: str):
             if winner_team_id and not rec.get("winner_team_id"):
                 rec["winner_team_id"] = winner_team_id
                 changed = True
-            if side and not rec.get("side"):
+            if side and rec.get("side") != side:
+                # recompute: rows ingested before this fix were all "attack"
                 rec["side"] = side
                 changed = True
             if bomb_planted and not rec.get("bomb_planted"):
@@ -410,7 +447,8 @@ async def ingest_match(db: AsyncSession, series_id: str):
             "bomb_planted": bomb_planted,
         }
         existing = await db.execute(select(Round).where(Round.round_id == round_id))
-        if not existing.scalar_one_or_none():
+        row = existing.scalar_one_or_none()
+        if row is None:
             db.add(
                 Round(
                     round_id=round_id,
@@ -422,6 +460,9 @@ async def ingest_match(db: AsyncSession, series_id: str):
                 )
             )
             rounds_added += 1
+        elif side and row.side != side:
+            # correct side for rows written by earlier (buggy) runs
+            row.side = side
         return round_id
 
     def current_game_of(event: dict) -> Optional[str]:
@@ -471,13 +512,22 @@ async def ingest_match(db: AsyncSession, series_id: str):
                 round_num = actor_state.get("sequenceNumber")
                 if game_id and round_num:
                     current_round[game_id] = int(round_num)
-                    # The round state carries per-team sides; record attacker side
+                    # Team1's side *this round* - sides swap at halftime, so
+                    # this must come from the round state, not games.csv.
+                    # (The old loop set "attack" whenever ANY team was an
+                    # attacker, so every round ended up side="attack".)
                     side = None
+                    t1 = (GAME_INFO.get(game_id) or {}).get("team1_id")
                     for t in actor_state.get("teams") or []:
-                        if t.get("side") == "attacker":
-                            side = "attack"
-                        elif t.get("side") == "defender" and side is None:
-                            side = "defend"
+                        if t1 is not None and str(t.get("id")) != str(t1):
+                            continue
+                        s = t.get("side")
+                        side = (
+                            "attack"
+                            if s == "attacker"
+                            else ("defend" if s == "defender" else None)
+                        )
+                        break
                     await ensure_round(db, game_id, int(round_num), side=side)
                 continue
 
@@ -496,7 +546,6 @@ async def ingest_match(db: AsyncSession, series_id: str):
             if event_type in (
                 "player-completed-plantBomb",
                 "game-started-round",
-                "round-ended-freezetime",
             ):
                 # keep the round pointer fresh; mark planted when applicable
                 if game_id:
@@ -538,6 +587,8 @@ async def ingest_match(db: AsyncSession, series_id: str):
                     continue
 
                 round_id = await ensure_round(db, game_id, int(round_num))
+                if round_id is None:
+                    continue
                 character_id = roster_lookup.get((game_id, player_id))
 
                 # Position: supplement interpolation (x/y/z in cm)
@@ -617,105 +668,101 @@ async def ingest_match(db: AsyncSession, series_id: str):
                 continue
 
             # ---------------------------------------------------------------- #
-            # Operator purchases / equips -> operator tendency
+            # Operator buys -> operator tendency
+            # The feed carries NO purchase/equip events; the only trace of an
+            # Operator is a player's freezetime inventory. The snapshot at
+            # round-ended-freezetime is taken after buys, so it reflects the
+            # loadout the round actually started with.
             # ---------------------------------------------------------------- #
-            if event_type in (
-                "player-purchased-item",
-                "player-equipped-item",
-                "player-pickedUp-item",
-            ):
-                item = event.get("item") or {}
-                item_name = (
-                    item.get("name")
-                    or event.get("item_name")
-                    or (event.get("target") or {}).get("id")
-                    or ""
-                )
-                if "operator" not in str(item_name).lower():
-                    continue
-
-                actor = event.get("actor") or {}
-                actor_state = actor.get("state") or {}
-                player_id = actor_state.get("player_id") or actor.get("id")
-                if not game_id or not player_id:
-                    continue
-
-                round_num = current_round.get(game_id)
-                if not round_num:
-                    skipped_no_round += 1
-                    continue
-
-                round_id = await ensure_round(db, game_id, int(round_num))
-                character_id = roster_lookup.get((game_id, player_id))
-
-                # Player position from the series state
-                teams = ((event.get("seriesState") or {}).get("games") or [{}])[-1].get(
-                    "teams", []
-                )
-                player_pos = None
-                player_aim = None
-                for team in teams:
-                    for p in team.get("players", []):
-                        if str(p.get("id")) == str(player_id):
+            if event_type == "round-ended-freezetime":
+                st = (event.get("actor") or {}).get("state") or {}
+                round_num = st.get("sequenceNumber") or current_round.get(game_id)
+                games_state = (event.get("seriesState") or {}).get("games") or []
+                holders = []
+                centroids: Dict[str, tuple] = {}
+                if games_state:
+                    teams_state = games_state[-1].get("teams") or []
+                    # team centroids from this snapshot (all 10 players present)
+                    for team in teams_state:
+                        xs, ys = [], []
+                        for p in team.get("players") or []:
                             pos = p.get("position") or {}
-                            player_pos = (
-                                pos.get("x", 0),
-                                pos.get("y", 0),
-                                pos.get("z", 0),
+                            if "x" in pos and "y" in pos:
+                                xs.append(float(pos["x"]))
+                                ys.append(float(pos["y"]))
+                        if xs:
+                            centroids[str(team.get("id"))] = (
+                                sum(xs) / len(xs),
+                                sum(ys) / len(ys),
                             )
-                            view = p.get("view") or {}
-                            player_aim = (
-                                view.get("x", 0),
-                                view.get("y", 0),
-                                view.get("z", 0),
-                            )
-                            break
-                    if player_pos:
-                        break
+                        for p in team.get("players") or []:
+                            items = (p.get("inventory") or {}).get("items") or []
+                            if any(
+                                "operator" in str(it.get("name", "")).lower()
+                                for it in items
+                            ):
+                                holders.append((str(team.get("id")), p))
+                if game_id and round_num and holders:
+                    round_id = await ensure_round(db, game_id, int(round_num))
+                    if round_id is None:
+                        continue
+                    for team_id, p in holders:
+                        player_id = str(p.get("id"))
+                        character_id = roster_lookup.get((game_id, player_id))
+                        if character_id is None:
+                            continue
+                        pos = p.get("position") or {}
+                        px = float(pos.get("x", 0) or 0)
+                        py = float(pos.get("y", 0) or 0)
 
-                if not player_pos:
-                    continue
-
-                # Aggression from y coordinate (deeper into enemy half = higher)
-                pos_y = player_pos[1]
-                if pos_y > 2000:
-                    aggression = 5
-                elif pos_y > 1000:
-                    aggression = 4
-                elif pos_y > 0:
-                    aggression = 3
-                elif pos_y > -1000:
-                    aggression = 2
-                else:
-                    aggression = 1
-
-                if character_id is None:
-                    continue
-
-                existing = await db.execute(
-                    select(OperatorTendency).where(
-                        OperatorTendency.round_id == round_id,
-                        OperatorTendency.player_id == player_id,
-                    )
-                )
-                if not existing.scalar_one_or_none():
-                    db.add(
-                        OperatorTendency(
-                            round_id=round_id,
-                            player_id=player_id,
-                            agent_id=character_id,
-                            bought_operator=True,
-                            position_x=float(player_pos[0]),
-                            position_y=float(player_pos[1]),
-                            position_z=float(player_pos[2] or 0),
-                            aim_x=float(player_aim[0]) if player_aim else None,
-                            aim_y=float(player_aim[1]) if player_aim else None,
-                            aim_z=float(player_aim[2]) if player_aim else None,
-                            aggression_level=aggression,
-                            round_time_seconds=None,
-                            outcome=None,
+                        # Aggression = how far forward the hold sits between
+                        # the two team centroids (0 = own spawn, 1 = enemy
+                        # spawn). Map-agnostic and side-aware - raw y thresholds
+                        # don't work because GRID y ranges differ per map.
+                        own = centroids.get(team_id)
+                        opp = next(
+                            (v for k, v in centroids.items() if k != team_id),
+                            None,
                         )
-                    )
+                        if own and opp:
+                            dx = opp[0] - own[0]
+                            dy = opp[1] - own[1]
+                            denom = dx * dx + dy * dy
+                            fwd = (
+                                ((px - own[0]) * dx + (py - own[1]) * dy) / denom
+                                if denom
+                                else 0.0
+                            )
+                            aggression = max(1, min(5, round(1 + fwd * 4)))
+                        else:
+                            aggression = 3
+
+                        existing = await db.execute(
+                            select(OperatorTendency).where(
+                                OperatorTendency.round_id == round_id,
+                                OperatorTendency.player_id == player_id,
+                            )
+                        )
+                        if existing.scalar_one_or_none():
+                            continue
+                        db.add(
+                            OperatorTendency(
+                                round_id=round_id,
+                                player_id=player_id,
+                                agent_id=character_id,
+                                bought_operator=True,
+                                position_x=px,
+                                position_y=py,
+                                position_z=float(pos.get("z", 0) or 0),
+                                # no `view` exists in the feed, so aim stays NULL
+                                aim_x=None,
+                                aim_y=None,
+                                aim_z=None,
+                                aggression_level=aggression,
+                                round_time_seconds=None,
+                                outcome=None,
+                            )
+                        )
                 continue
 
         # Commit periodically to avoid huge transactions

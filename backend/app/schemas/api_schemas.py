@@ -30,6 +30,9 @@ class HeatmapPointOut(BaseModel):
 class HeatmapOut(BaseModel):
     map_id: str
     points: List[HeatmapPointOut]
+    # Every ability present in the filter window (unfiltered by `ability_name`)
+    # so the UI can keep its ability dropdown populated while filtering points.
+    abilities: List[str] = []
     total_rounds_analyzed: int
 
 
@@ -39,6 +42,8 @@ class OperatorPositionOut(BaseModel):
     aggression_level: int
     round_time_seconds: int
     count: int = 1
+    aim_x: Optional[float] = None
+    aim_y: Optional[float] = None
 
 
 class OperatorProfileOut(BaseModel):
@@ -47,8 +52,16 @@ class OperatorProfileOut(BaseModel):
     agent: Optional[str] = None
     operator_buy_rate: float
     total_rounds: int
+    operator_rounds: int = 0
+    aggression_avg: Optional[float] = None
     positions: List[OperatorPositionOut]
     preferred_angles: List[dict] = []
+
+
+class PlayerBriefOut(BaseModel):
+    player_id: str
+    name: Optional[str] = None
+    team: Optional[str] = None
 
 
 class EvidenceOut(BaseModel):
@@ -76,3 +89,62 @@ class MapBoundsOut(BaseModel):
     name: str
     grid_min: Optional[List[float]] = None
     grid_max: Optional[List[float]] = None
+
+
+class TimelinePlayerOut(BaseModel):
+    player_id: str
+    name: Optional[str] = None
+    agent_id: Optional[str] = None
+    team_id: Optional[str] = None
+    side: Optional[str] = None
+
+
+class TimelineFrameOut(BaseModel):
+    """One position sample. `p` is flat [x0, y0, x1, y1, ...] aligned to
+    `players`, with null where a player had no position yet. `v` is the
+    matching flat aim direction [vx0, vy0, ...] from GRID's `view` vector
+    (horizontal components) - feeds the pre-aim ray overlay."""
+
+    t: float
+    p: List[Optional[float]]
+    v: Optional[List[Optional[float]]] = None
+
+
+class TimelineEventOut(BaseModel):
+    """An in-round action, `t` seconds after the round started."""
+
+    t: float
+    type: str  # ability | kill | plant | defuse | round_end
+    player_id: Optional[str] = None
+    target_id: Optional[str] = None
+    ability: Optional[str] = None
+    category: Optional[str] = None
+    x: Optional[float] = None
+    y: Optional[float] = None
+
+
+class TimelineOut(BaseModel):
+    map_id: str
+    round_number: int
+    game_id: str
+    match_id: int
+    duration_s: float
+    players: List[TimelinePlayerOut]
+    frames: List[TimelineFrameOut]
+    events: List[TimelineEventOut]
+    winner_team_id: Optional[str] = None
+    bomb_planted: bool = False
+
+class AntiStratFinding(BaseModel):
+    """One rules-engine recommendation."""
+
+    key: str
+    title: str
+    detail: str
+    severity: str = "info"  # good | info | warn
+    value: Optional[float] = None
+
+
+class AntiStratOut(BaseModel):
+    team: Optional[str] = None
+    findings: List[AntiStratFinding]

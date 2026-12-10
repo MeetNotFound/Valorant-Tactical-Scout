@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 
 from app.db.session import get_db
-from app.models.sql_models import Match, Game, Map, Agent
+from app.models.sql_models import Match, Game, Map, Agent, Round
 from app.schemas.api_schemas import EvidenceOut
 
 router = APIRouter()
@@ -15,7 +15,8 @@ async def get_evidence(db: AsyncSession = Depends(get_db)):
     matches_result = await db.execute(matches_stmt)
     total_matches = matches_result.scalar() or 0
 
-    rounds_stmt = select(func.count(func.distinct(Game.game_id)))
+    # rounds, not games: the panel claims "rounds analyzed"
+    rounds_stmt = select(func.count()).select_from(Round)
     rounds_result = await db.execute(rounds_stmt)
     total_games = rounds_result.scalar() or 0
 

@@ -5,8 +5,10 @@
  */
 
 /**
- * The pack only ships 20 agents. Anything else (deadlock, iso, miks, neon,
- * reyna, sage, tejo, veto, waylay, ...) has no folder, and requesting it
+ * The pack ships 20 agents natively + 3 more (neon, reyna, sage) whose idle
+ * clips were pulled from D:\Hackathon\All animations and renamed to the
+ * pack's <Agent>_Idle.glb convention. Anything else (deadlock, iso, miks,
+ * tejo, veto, waylay, ...) has no GLB anywhere on disk, and requesting it
  * makes the dev server answer with index.html - which GLTFLoader then tries
  * to JSON.parse. Returning "" lets callers skip those agents cleanly.
  */
@@ -24,9 +26,12 @@ const AVAILABLE_AGENTS = new Set([
   "kay/o",
   "kayo",
   "killjoy",
+  "neon",
   "omen",
   "phoenix",
   "raze",
+  "reyna",
+  "sage",
   "skye",
   "sova",
   "viper",
