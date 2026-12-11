@@ -86,6 +86,22 @@ export interface Match {
   has_ability_supplement: boolean;
 }
 
+/** one game (map) of a match, from GET /matches/{id} */
+export interface MatchGame {
+  game_id: string;
+  map_id: string;
+  game_number?: number | null;
+  /** rounds ingested for this game - bounds the round slider when focused */
+  round_count: number;
+}
+
+/** GET /matches/{id}: a match with the games + roster needed to re-scope
+ * the whole app (map, rounds, heat, replay, analysis) to it */
+export interface MatchDetail extends Match {
+  games: MatchGame[];
+  players: PlayerBrief[];
+}
+
 /** one dropdown row of GET /matches/tournaments */
 export interface TournamentBrief {
   tournament: string;
@@ -115,8 +131,13 @@ export async function getHeatmap(params: {
   return data;
 }
 
-export async function getOperatorProfile(playerId: string): Promise<OperatorProfile> {
-  const { data } = await api.get<OperatorProfile>(`/operator/${playerId}`);
+export async function getOperatorProfile(
+  playerId: string,
+  matchId?: number
+): Promise<OperatorProfile> {
+  const { data } = await api.get<OperatorProfile>(`/operator/${playerId}`, {
+    params: matchId != null ? { match_id: matchId } : {},
+  });
   return data;
 }
 
@@ -125,8 +146,10 @@ export async function getPlayers(): Promise<PlayerBrief[]> {
   return data;
 }
 
-export async function getEvidence(): Promise<Evidence> {
-  const { data } = await api.get<Evidence>("/evidence");
+export async function getEvidence(matchId?: number): Promise<Evidence> {
+  const { data } = await api.get<Evidence>("/evidence", {
+    params: matchId != null ? { match_id: matchId } : {},
+  });
   return data;
 }
 
@@ -143,6 +166,12 @@ export async function getMatches(params?: {
   offset?: number;
 }): Promise<Match[]> {
   const { data } = await api.get<Match[]>("/matches", { params });
+  return data;
+}
+
+/** one match with its games + roster (match focus) */
+export async function getMatch(matchId: number): Promise<MatchDetail> {
+  const { data } = await api.get<MatchDetail>(`/matches/${matchId}`);
   return data;
 }
 
@@ -208,10 +237,15 @@ export interface RoundTimeline {
 
 export async function getTimeline(
   map_id: string,
-  round_number: number
+  round_number: number,
+  matchId?: number
 ): Promise<RoundTimeline> {
   const { data } = await api.get<RoundTimeline>("/timeline", {
-    params: { map_id, round_number },
+    params: {
+      map_id,
+      round_number,
+      ...(matchId != null ? { match_id: matchId } : {}),
+    },
   });
   return data;
 }
@@ -232,10 +266,14 @@ export interface AntiStratOut {
 }
 
 export async function getAntiStrat(
-  team?: string
+  team?: string,
+  matchId?: number
 ): Promise<AntiStratOut> {
   const { data } = await api.get<AntiStratOut>("/antistrat", {
-    params: team ? { team } : {},
+    params: {
+      ...(team ? { team } : {}),
+      ...(matchId != null ? { match_id: matchId } : {}),
+    },
   });
   return data;
 }

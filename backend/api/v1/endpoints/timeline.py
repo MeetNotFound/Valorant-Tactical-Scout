@@ -373,15 +373,21 @@ async def get_timeline(
     db: AsyncSession = Depends(get_db),
     map_id: str = Query(..., description="Map name, e.g. Ascent"),
     round_number: int = Query(..., ge=1, le=60),
+    match_id: Optional[int] = Query(
+        None,
+        description="Scope the round to this match's game (match focus); "
+        "without it the latest match on the map answers",
+    ),
 ):
     stmt = (
         select(Round, Game)
         .join(Game, Round.game_id == Game.game_id)
         .join(Map, Game.map_id == Map.map_id)
         .where(Map.map_id.ilike(map_id), Round.round_number == round_number)
-        .order_by(Game.match_id.desc())
-        .limit(1)
     )
+    if match_id is not None:
+        stmt = stmt.where(Game.match_id == match_id)
+    stmt = stmt.order_by(Game.match_id.desc()).limit(1)
     row = (await db.execute(stmt)).first()
     if row is None:
         raise HTTPException(status_code=404, detail="Round not found")

@@ -4,8 +4,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 
 from app.db.session import get_db
-from app.models.sql_models import Match, Game, Map
-from app.schemas.api_schemas import MatchOut, TournamentBriefOut
+from app.models.sql_models import Match, Game, Map, Round, Roster, Player
+from app.schemas.api_schemas import (
+    GameBriefOut,
+    MatchDetailOut,
+    MatchOut,
+    PlayerBriefOut,
+    TournamentBriefOut,
+)
 
 router = APIRouter()
 
@@ -81,12 +87,64 @@ async def list_matches(
     return matches
 
 
-@router.get("/{match_id}", response_model=MatchOut)
+@router.get("/{match_id}", response_model=MatchDetailOut)
 async def get_match(match_id: int, db: AsyncSession = Depends(get_db)):
+    """One match with its games (map + round counts) and roster - the match
+    focus endpoint: picking a search suggestion fetches this once and the
+    frontend re-scopes map, rounds, heat and replay from the response."""
     stmt = select(Match).where(Match.match_id == match_id)
     result = await db.execute(stmt)
     match = result.scalar_one_or_none()
     if not match:
         from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="Match not found")
-    return match
+
+    game_rows = (
+        await db.execute(
+            select(Game, func.count(Round.round_id).label("round_count"))
+            .outerjoin(Round, Round.game_id == Game.game_id)
+            .where(Game.match_id == match_id)
+            .group_by(Game.game_id)
+            .order_by(Game.game_number.asc().nullslast(), Game.game_id.asc())
+        )
+    ).all()
+    games = [
+        GameBriefOut(
+            game_id=g.game_id,
+            map_id=g.map_id,
+            game_number=g.game_number,
+            round_count=int(rc or 0),
+        )
+        for g, rc in game_rows
+    ]
+
+    roster_rows = (
+        await db.execute(
+            select(Roster.player_id, Player.name, Roster.team_id)
+            .join(Player, Player.player_id == Roster.player_id)
+            .join(Game, Game.game_id == Roster.game_id)
+            .where(Game.match_id == match_id)
+            .distinct()
+            .order_by(Player.name)
+        )
+    ).all()
+    players = [
+        PlayerBriefOut(
+            player_id=r.player_id,
+            name=r.name,
+            team=r.team_id,
+        )
+        for r in roster_rows
+    ]
+
+    return MatchDetailOut(
+        match_id=match.match_id,
+        tournament=match.tournament,
+        stage=match.stage,
+        scheduled_start=match.scheduled_start,
+        team1_name=match.team1_name,
+        team2_name=match.team2_name,
+        total_rounds=match.total_rounds,
+        games=games,
+        players=players,
+    )

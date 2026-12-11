@@ -7,6 +7,7 @@ import Timeline from "@/components/Timeline";
 import AntiStratPanel from "@/components/AntiStratPanel";
 import PlaybookPanel from "@/components/PlaybookPanel";
 import MatchPanel from "@/components/MatchPanel";
+import TopSearch from "@/components/TopSearch";
 import {
   getHeatmap,
   getEvidence,
@@ -16,11 +17,13 @@ import {
   getTimeline,
   getAntiStrat,
   getMatches,
+  getMatch,
   getTournaments,
   getTeams,
   AntiStratOut,
   HeatmapPoint,
   Match,
+  MatchDetail,
   PlayerBrief,
   PlaybookState,
   RoundTimeline,
@@ -30,6 +33,29 @@ import {
 const DEFAULT_MAP = "Ascent";
 /** Self-Scout mode analyses this team (the hackathon's own org) */
 const SELF_SCOUT_TEAM = "Cloud9";
+const ALL_MAPS = [
+  DEFAULT_MAP,
+  "Haven",
+  "Bind",
+  "Split",
+  "Icebox",
+  "Lotus",
+  "Sunset",
+  "Pearl",
+  "Abyss",
+  "Breeze",
+  "Fracture",
+  "Corrode",
+];
+
+/** DB map ids are lowercase ("abyss"); the UI, callouts assets and the map
+ * dropdown use the canonical casing ("Abyss"). Match focus receives the raw
+ * DB id, so put it back in UI form before it drives the map. */
+function toUiMapId(raw: string): string {
+  const hit = ALL_MAPS.find((m) => m.toLowerCase() === (raw || "").toLowerCase());
+  if (hit) return hit;
+  return raw ? raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase() : raw;
+}
 
 const Dashboard: React.FC = () => {
   const [mapId, setMapId] = useState(DEFAULT_MAP);
@@ -89,6 +115,9 @@ const Dashboard: React.FC = () => {
   const [matchListLoading, setMatchListLoading] = useState(false);
   /** round replay rate: 0.5 = slow-mo, 1 = default, 4 = fast */
   const [speed, setSpeed] = useState(1);
+  /** match focus: picked from the top search - every panel (map, rounds,
+   * heat, replay, evidence, anti-strat, operator) re-scopes to it while set */
+  const [focusedMatch, setFocusedMatch] = useState<MatchDetail | null>(null);
 
   const durationS = timeline?.duration_s ?? 0;
   const playheadS = progress * durationS;
@@ -162,9 +191,9 @@ const Dashboard: React.FC = () => {
     selectedMatchIds,
   ]);
 
-  const fetchEvidence = useCallback(async () => {
+  const fetchEvidence = useCallback(async (matchId?: number) => {
     try {
-      const data = await getEvidence();
+      const data = await getEvidence(matchId);
       setEvidence(data);
     } catch (err) {
       console.error("Failed to fetch evidence", err);
@@ -228,6 +257,8 @@ const Dashboard: React.FC = () => {
   /** unchecking from "all matches" builds the set from what's on screen */
   const handleToggleMatch = useCallback(
     (id: number) => {
+      // a manual scope edit takes over from the search-bar focus
+      setFocusedMatch(null);
       setSelectedMatchIds((prev) => {
         const base = prev ?? matches.map((m) => m.match_id);
         return base.includes(id)
@@ -238,19 +269,63 @@ const Dashboard: React.FC = () => {
     [matches]
   );
 
-  const handleSelectShown = useCallback(
-    () => setSelectedMatchIds(matches.map((m) => m.match_id)),
-    [matches]
-  );
+  const handleSelectShown = useCallback(() => {
+    setFocusedMatch(null);
+    setSelectedMatchIds(matches.map((m) => m.match_id));
+  }, [matches]);
 
   const handleResetMatches = useCallback(() => {
+    setFocusedMatch(null);
+    setTournament("all");
+    setSelectedMatchIds(null);
+  }, []);
+
+  /** Google-style pick from the top search: re-scope the entire app to
+   * this one match - map, round 1, round counter, heat, replay, evidence,
+   * anti-strat and operator profile all follow. */
+  const handleSelectMatch = useCallback(async (m: Match) => {
+    try {
+      const detail = await getMatch(m.match_id);
+      const game = detail.games[0] ?? null;
+      setFocusedMatch(detail);
+      // heat: exactly this match (the map-change effect drops stale cells)
+      setSelectedMatchIds([m.match_id]);
+      // fresh context: drop filters that described the previous view
+      setIsPlaying(false);
+      setSeekReq(null);
+      setProgress(0);
+      setSelectedAgent("all");
+      setSelectedSide("all");
+      setSelectedAbility("all");
+      setRoundRange(null);
+      setSelectedPlayer("all");
+      setCurrentRound(1);
+      // anti-strat perspective only survives if that team plays this match
+      setAntiTeam((prev) =>
+        prev !== "all" &&
+        prev !== detail.team1_name &&
+        prev !== detail.team2_name
+          ? "all"
+          : prev
+      );
+      if (game) {
+        setMapId(toUiMapId(game.map_id));
+        setTotalRounds(game.round_count || 24);
+      }
+    } catch (err) {
+      console.warn("Failed to focus match", err);
+    }
+  }, []);
+
+  /** back to the whole dataset (chip ✕) */
+  const handleClearFocus = useCallback(() => {
+    setFocusedMatch(null);
     setTournament("all");
     setSelectedMatchIds(null);
   }, []);
 
   useEffect(() => {
     fetchHeatmap();
-    fetchEvidence();
     fetchAgents();
     getPlayers()
       .then(setPlayers)
@@ -261,14 +336,24 @@ const Dashboard: React.FC = () => {
     getTournaments()
       .then(setTournaments)
       .catch((err) => console.warn("Failed to load tournaments", err));
-  }, [fetchHeatmap, fetchEvidence, fetchAgents]);
+  }, [fetchHeatmap, fetchAgents]);
 
-  // Anti-strat: refetch whenever the panel opens or the team changes.
+  // Evidence follows the match focus: whole dataset normally, the focused
+  // match's own counts while a search suggestion is pinned.
+  useEffect(() => {
+    fetchEvidence(focusedMatch?.match_id);
+  }, [fetchEvidence, focusedMatch]);
+
+  // Anti-strat: refetch whenever the panel opens, the team changes, or the
+  // match focus changes (a focused match pins every rule to its rounds).
   useEffect(() => {
     if (!antiOpen) return;
     let cancelled = false;
     setAntiLoading(true);
-    getAntiStrat(antiTeam === "all" ? undefined : antiTeam)
+    getAntiStrat(
+      antiTeam === "all" ? undefined : antiTeam,
+      focusedMatch?.match_id
+    )
       .then((d) => {
         if (!cancelled) setAntiStrat(d);
       })
@@ -282,16 +367,17 @@ const Dashboard: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [antiOpen, antiTeam]);
+  }, [antiOpen, antiTeam, focusedMatch]);
 
   // Operator profiler: pick a player in the filter bar to open their profile.
+  // While a match is focused the profile counts only that match's rounds.
   useEffect(() => {
     if (selectedPlayer === "all") {
       setOperatorProfile(null);
       return;
     }
     let cancelled = false;
-    getOperatorProfile(selectedPlayer)
+    getOperatorProfile(selectedPlayer, focusedMatch?.match_id)
       .then((p) => {
         if (!cancelled) setOperatorProfile(p);
       })
@@ -302,7 +388,7 @@ const Dashboard: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [selectedPlayer]);
+  }, [selectedPlayer, focusedMatch]);
 
   // A new map has its own utility vocabulary and round count - drop the
   // filters that only made sense on the previous one.
@@ -317,7 +403,7 @@ const Dashboard: React.FC = () => {
   // cleared on failure so playback can fall back to the round stepper.
   useEffect(() => {
     let cancelled = false;
-    getTimeline(mapId, currentRound)
+    getTimeline(mapId, currentRound, focusedMatch?.match_id)
       .then((tl) => {
         if (!cancelled) setTimeline(tl);
       })
@@ -328,7 +414,7 @@ const Dashboard: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [mapId, currentRound]);
+  }, [mapId, currentRound, focusedMatch]);
 
   // Round stepper for maps without a timeline; with one, the map itself
   // calls onRoundEnd when the round's playback finishes.
@@ -483,13 +569,24 @@ const Dashboard: React.FC = () => {
         speed={speed}
       />
 
+      <TopSearch
+        onSelectMatch={handleSelectMatch}
+        focused={focusedMatch}
+        onClearFocus={handleClearFocus}
+      />
+
       <FilterBar
         maps={[DEFAULT_MAP, "Haven", "Bind", "Split", "Icebox", "Lotus", "Sunset", "Pearl", "Abyss", "Breeze", "Fracture", "Corrode"]}
         agents={agents.map((a) => ({ id: a.agent_id, name: a.name }))}
         players={visiblePlayers.map((p) => ({ id: p.player_id, name: p.name || p.player_id }))}
         abilities={abilities}
         totalRounds={totalRounds}
-        onMapChange={setMapId}
+        onMapChange={(m) => {
+          // leaving the focused match's own map drops the match focus:
+          // heat/rounds would no longer describe the searched match
+          setFocusedMatch(null);
+          setMapId(m);
+        }}
         onAgentChange={setSelectedAgent}
         onSideChange={setSelectedSide}
         onPlayerChange={setSelectedPlayer}

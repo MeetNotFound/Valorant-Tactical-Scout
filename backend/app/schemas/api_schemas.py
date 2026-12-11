@@ -72,6 +72,24 @@ class PlayerBriefOut(BaseModel):
     team: Optional[str] = None
 
 
+class GameBriefOut(BaseModel):
+    """One game (map) of a match, with how many rounds were ingested - the
+    match focus uses it to pick the map and bound the round slider."""
+
+    game_id: str
+    map_id: str
+    game_number: Optional[int] = None
+    round_count: int = 0
+
+
+class MatchDetailOut(MatchOut):
+    """Match plus its games and roster: everything the frontend needs to
+    re-scope the whole app to one match in a single request."""
+
+    games: List[GameBriefOut] = []
+    players: List[PlayerBriefOut] = []
+
+
 class EvidenceOut(BaseModel):
     total_matches_analyzed: int
     total_rounds_analyzed: int

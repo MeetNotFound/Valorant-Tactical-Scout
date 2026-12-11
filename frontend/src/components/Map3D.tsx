@@ -1495,7 +1495,8 @@ const Map3D: React.FC<Map3DProps> = ({
         ref={hudRef}
         className="absolute inset-0 z-30 overflow-hidden pointer-events-none"
       />
-      <div className="absolute top-6 left-1/2 -translate-x-1/2 z-40 flex gap-2">
+      {/* below the top search bar + focus chip (TopSearch sits at top-3) */}
+      <div className="absolute top-28 left-1/2 -translate-x-1/2 z-40 flex gap-2">
         <button
           onClick={() => setPanMode((v) => !v)}
           className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${

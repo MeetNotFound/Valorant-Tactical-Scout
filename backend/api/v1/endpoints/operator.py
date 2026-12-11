@@ -49,6 +49,11 @@ async def list_players(
 async def get_operator_profile(
     player_id: str = Path(..., description="Player ID"),
     db: AsyncSession = Depends(get_db),
+    match_id: Optional[int] = Query(
+        None,
+        description="Scope the profile to this one match (match focus); "
+        "omit for the player's whole career in the dataset",
+    ),
 ):
     # Get player info
     player_stmt = select(Player).where(Player.player_id == player_id)
@@ -58,23 +63,34 @@ async def get_operator_profile(
         raise HTTPException(status_code=404, detail="Player not found")
 
     # Rounds the player actually played (denominator for the buy rate).
-    rounds_played = (
-        await db.execute(
-            select(func.count(Round.round_number))
-            .select_from(Round)
-            .join(Roster, Roster.game_id == Round.game_id)
-            .where(Roster.player_id == player_id)
-        )
-    ).scalar() or 0
-
+    rounds_stmt = (
+        select(func.count(Round.round_number))
+        .select_from(Round)
+        .join(Roster, Roster.game_id == Round.game_id)
+        .where(Roster.player_id == player_id)
+    )
     # Distinct rounds in which an Operator was bought/equipped/picked up.
-    operator_rounds = (
-        await db.execute(
-            select(func.count(func.distinct(OperatorTendency.round_id)))
-            .where(OperatorTendency.player_id == player_id)
-            .where(OperatorTendency.bought_operator == True)  # noqa: E712
+    op_rounds_stmt = (
+        select(func.count(func.distinct(OperatorTendency.round_id)))
+        .where(OperatorTendency.player_id == player_id)
+        .where(OperatorTendency.bought_operator == True)  # noqa: E712
+    )
+    if match_id is not None:
+        # Match focus: only rounds of this match's games feed the profile.
+        rounds_stmt = (
+            rounds_stmt.join(Game, Game.game_id == Round.game_id).where(
+                Game.match_id == match_id
+            )
         )
-    ).scalar() or 0
+        op_rounds_stmt = (
+            op_rounds_stmt.join(
+                Round, OperatorTendency.round_id == Round.round_id
+            )
+            .join(Game, Round.game_id == Game.game_id)
+            .where(Game.match_id == match_id)
+        )
+    rounds_played = (await db.execute(rounds_stmt)).scalar() or 0
+    operator_rounds = (await db.execute(op_rounds_stmt)).scalar() or 0
 
     # Raw operator-hold rows (position + aim + aggression per event).
     stmt = (
@@ -99,6 +115,12 @@ async def get_operator_profile(
             Agent.name,
         )
     )
+    if match_id is not None:
+        stmt = (
+            stmt.join(Round, OperatorTendency.round_id == Round.round_id)
+            .join(Game, Round.game_id == Game.game_id)
+            .where(Game.match_id == match_id)
+        )
 
     result = await db.execute(stmt)
     rows = result.all()

@@ -50,6 +50,9 @@ async def get_antistrat(
         None, description="Team name (exact, case-insensitive). Omit for the"
         " overall team-1 perspective."
     ),
+    match_id: Optional[int] = Query(
+        None, description="Scope every rule to this one match (match focus)."
+    ),
     db: AsyncSession = Depends(get_db),
 ):
     # --- round ledger: one row per round with its match context ------------
@@ -69,6 +72,8 @@ async def get_antistrat(
         .join(Game, Round.game_id == Game.game_id)
         .join(Match, Game.match_id == Match.match_id)
     )
+    if match_id is not None:
+        stmt = stmt.where(Game.match_id == match_id)
     if team:
         stmt = stmt.where(
             or_(
@@ -80,6 +85,10 @@ async def get_antistrat(
 
     findings: List[AntiStratFinding] = []
     if not rows:
+        scope = (
+            f"match {match_id}" if match_id is not None else None
+        )
+        subject = scope or (f"team '{team}'" if team else "the dataset")
         return AntiStratOut(
             team=team,
             findings=[
@@ -87,7 +96,7 @@ async def get_antistrat(
                     key="sample",
                     title="No rounds found",
                     detail=(
-                        f"No ingested rounds match team '{team}'. Pick a team"
+                        f"No ingested rounds match {subject}. Pick a team"
                         " from the dropdown, or wait for the ETL to finish."
                     ),
                     severity="info",
@@ -243,6 +252,8 @@ async def get_antistrat(
         .join(Player, Player.player_id == OperatorTendency.player_id)
         .distinct()
     )
+    if match_id is not None:
+        op_stmt = op_stmt.where(Game.match_id == match_id)
     if team:
         # only the team's own op holders - otherwise an opponent's op would
         # count as "your" op round
@@ -302,6 +313,16 @@ async def get_antistrat(
         .join(Round, Round.game_id == Game.game_id)
         .group_by(Roster.player_id, Player.name)
     )
+    if match_id is not None:
+        # both rules count rounds: pin them to the focused match's games
+        op_user_stmt = (
+            op_user_stmt.join(
+                Round, OperatorTendency.round_id == Round.round_id
+            )
+            .join(Game, Round.game_id == Game.game_id)
+            .where(Game.match_id == match_id)
+        )
+        played_stmt = played_stmt.where(Game.match_id == match_id)
     if team:
         op_user_stmt = op_user_stmt.where(Player.latest_team_name.ilike(team))
         played_stmt = played_stmt.where(Player.latest_team_name.ilike(team))
