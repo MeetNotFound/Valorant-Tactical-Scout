@@ -164,6 +164,11 @@ const TopSearch: React.FC<TopSearchProps> = ({
                   {m.team1_name || "?"}{" "}
                   <span className="text-gray-500">vs</span>{" "}
                   {m.team2_name || "?"}
+                  {(m.team1_score > 0 || m.team2_score > 0) && (
+                    <span className="ml-1.5 font-mono text-[11px] px-1.5 py-0.5 rounded bg-gray-800 text-emerald-300 border border-gray-700">
+                      {m.team1_score}–{m.team2_score}
+                    </span>
+                  )}
                 </span>
                 <span className="text-[10px] font-mono text-gray-500 shrink-0">
                   {shortDate(m.scheduled_start)}
@@ -191,6 +196,11 @@ const TopSearch: React.FC<TopSearchProps> = ({
             <span className="font-medium">
               {focused.team1_name || "?"} vs {focused.team2_name || "?"}
             </span>
+            {(focused.team1_score > 0 || focused.team2_score > 0) && (
+              <span className="ml-1.5 font-mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-500/40">
+                {focused.team1_score}–{focused.team2_score}
+              </span>
+            )}
             <span className="text-blue-300/70">
               {" "}
               · {focused.tournament || "—"}

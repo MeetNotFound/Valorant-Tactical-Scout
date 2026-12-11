@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Map3D from "@/components/Map3D";
 import FilterBar from "@/components/FilterBar";
 import EvidencePanel from "@/components/EvidencePanel";
@@ -8,6 +8,10 @@ import AntiStratPanel from "@/components/AntiStratPanel";
 import PlaybookPanel from "@/components/PlaybookPanel";
 import MatchPanel from "@/components/MatchPanel";
 import TopSearch from "@/components/TopSearch";
+import AnalyticsPanel from "@/components/AnalyticsPanel";
+import CareerPanel from "@/components/CareerPanel";
+import ExportMenu from "@/components/ExportMenu";
+import ToastHost, { toast } from "@/components/Toast";
 import {
   getHeatmap,
   getEvidence,
@@ -29,6 +33,12 @@ import {
   RoundTimeline,
   TournamentBrief,
 } from "@/lib/api";
+import {
+  loadFocusId,
+  readUrlState,
+  saveFocusId,
+  writeUrlState,
+} from "@/lib/urlState";
 
 const DEFAULT_MAP = "Ascent";
 /** Self-Scout mode analyses this team (the hackathon's own org) */
@@ -119,6 +129,15 @@ const Dashboard: React.FC = () => {
    * heat, replay, evidence, anti-strat, operator) re-scopes to it while set */
   const [focusedMatch, setFocusedMatch] = useState<MatchDetail | null>(null);
 
+  // --- feature-batch panels ------------------------------------------------
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  const [careerOpen, setCareerOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  /** guards the URL writer until the boot restore has read the query string
+   * (otherwise the first render would wipe `?match=...` before it's used) */
+  const [urlReady, setUrlReady] = useState(false);
+  const bootedRef = useRef(false);
+
   const durationS = timeline?.duration_s ?? 0;
   const playheadS = progress * durationS;
 
@@ -177,7 +196,7 @@ const Dashboard: React.FC = () => {
         setTotalRounds(data.total_rounds_analyzed || 24);
       }
     } catch (err) {
-      console.error("Failed to fetch heatmap", err);
+      toast.fromError("Heatmap failed to load", err);
     } finally {
       setLoading(false);
       setBooting(false);
@@ -196,7 +215,7 @@ const Dashboard: React.FC = () => {
       const data = await getEvidence(matchId);
       setEvidence(data);
     } catch (err) {
-      console.error("Failed to fetch evidence", err);
+      toast.fromError("Evidence failed to load", err);
     }
   }, []);
 
@@ -232,7 +251,7 @@ const Dashboard: React.FC = () => {
           });
           setMatches(data);
         } catch (err) {
-          console.warn("Failed to fetch match list", err);
+          toast.fromError("Match list failed to load", err);
         } finally {
           setMatchListLoading(false);
         }
@@ -282,8 +301,9 @@ const Dashboard: React.FC = () => {
 
   /** Google-style pick from the top search: re-scope the entire app to
    * this one match - map, round 1, round counter, heat, replay, evidence,
-   * anti-strat and operator profile all follow. */
-  const handleSelectMatch = useCallback(async (m: Match) => {
+   * anti-strat and operator profile all follow. Returns whether the focus
+   * was applied (the URL boot-restore relies on it). */
+  const handleSelectMatch = useCallback(async (m: Match): Promise<boolean> => {
     try {
       const detail = await getMatch(m.match_id);
       const game = detail.games[0] ?? null;
@@ -312,8 +332,10 @@ const Dashboard: React.FC = () => {
         setMapId(toUiMapId(game.map_id));
         setTotalRounds(game.round_count || 24);
       }
+      return true;
     } catch (err) {
-      console.warn("Failed to focus match", err);
+      toast.fromError("Failed to focus match", err);
+      return false;
     }
   }, []);
 
@@ -324,18 +346,78 @@ const Dashboard: React.FC = () => {
     setSelectedMatchIds(null);
   }, []);
 
+  // --- shareable URLs + persisted focus -----------------------------------
+  // Boot restore: the query string wins over localStorage, so a shared link
+  // reproduces the sender's exact view (focus first, then the filters the
+  // focus handler would otherwise reset to defaults).
+  useEffect(() => {
+    if (bootedRef.current) return;
+    bootedRef.current = true;
+    (async () => {
+      const url = readUrlState();
+      const focusId = url.match ?? loadFocusId();
+      let focused = false;
+      if (focusId) {
+        const ok = await handleSelectMatch({ match_id: focusId } as Match);
+        if (ok) focused = true;
+        else saveFocusId(null);
+      }
+      if (url.map) setMapId(toUiMapId(url.map));
+      if (url.agent) setSelectedAgent(url.agent);
+      if (url.side) setSelectedSide(url.side);
+      if (url.ability) setSelectedAbility(url.ability);
+      if (url.player) setSelectedPlayer(url.player);
+      if (url.from && url.to && url.from <= url.to)
+        setRoundRange({ from: url.from, to: url.to });
+      // a tournament scope only applies when no single match is pinned
+      if (url.tournament && url.tournament !== "all" && !focused) {
+        handleTournamentChange(url.tournament);
+      }
+      setUrlReady(true);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // mirror every meaningful filter into the URL + keep the focused match id
+  // in localStorage so a reload lands back on the same view
+  useEffect(() => {
+    if (!urlReady) return;
+    writeUrlState({
+      map: mapId,
+      agent: selectedAgent,
+      side: selectedSide,
+      ability: selectedAbility,
+      player: selectedPlayer,
+      from: roundRange?.from,
+      to: roundRange?.to,
+      match: focusedMatch?.match_id,
+      tournament,
+    });
+    saveFocusId(focusedMatch?.match_id ?? null);
+  }, [
+    urlReady,
+    mapId,
+    selectedAgent,
+    selectedSide,
+    selectedAbility,
+    selectedPlayer,
+    roundRange,
+    focusedMatch,
+    tournament,
+  ]);
+
   useEffect(() => {
     fetchHeatmap();
     fetchAgents();
     getPlayers()
       .then(setPlayers)
-      .catch((err) => console.warn("Failed to load players", err));
+      .catch((err) => toast.fromError("Players failed to load", err));
     getTeams()
       .then(setTeams)
-      .catch((err) => console.warn("Failed to load teams", err));
+      .catch((err) => toast.fromError("Teams failed to load", err));
     getTournaments()
       .then(setTournaments)
-      .catch((err) => console.warn("Failed to load tournaments", err));
+      .catch((err) => toast.fromError("Tournaments failed to load", err));
   }, [fetchHeatmap, fetchAgents]);
 
   // Evidence follows the match focus: whole dataset normally, the focused
@@ -358,7 +440,7 @@ const Dashboard: React.FC = () => {
         if (!cancelled) setAntiStrat(d);
       })
       .catch((err) => {
-        console.warn("Anti-strat failed", err);
+        toast.fromError("Anti-strat failed", err);
         if (!cancelled) setAntiStrat(null);
       })
       .finally(() => {
@@ -547,6 +629,27 @@ const Dashboard: React.FC = () => {
     setProgress(frac);
   }, []);
 
+  // career page tracks the player picker (and closes when it's cleared)
+  useEffect(() => {
+    if (selectedPlayer === "all") setCareerOpen(false);
+  }, [selectedPlayer]);
+
+  // analytics scoping: a focused match pins everything to it; otherwise the
+  // on-screen map is the scope (whole-dataset momentum is rarely useful)
+  const analyticsScope = useMemo(
+    () =>
+      focusedMatch
+        ? { match_id: focusedMatch.match_id }
+        : { map_id: mapId.toLowerCase() },
+    [focusedMatch, mapId]
+  );
+
+  // H2H tab preselects the focused match's pairing
+  const defaultPair = useMemo<[string, string] | null>(() => {
+    if (!focusedMatch?.team1_name || !focusedMatch?.team2_name) return null;
+    return [focusedMatch.team1_name, focusedMatch.team2_name];
+  }, [focusedMatch]);
+
   return (
     <div className="relative w-full h-screen bg-gray-950 text-gray-200 overflow-hidden">
       {booting && (
@@ -598,6 +701,23 @@ const Dashboard: React.FC = () => {
         onPlaybookToggle={() => setPlaybookOpen((v) => !v)}
         selfScout={selfScout}
         onSelfScoutToggle={handleSelfScout}
+        analyticsOpen={analyticsOpen}
+        onAnalyticsToggle={() => setAnalyticsOpen((v) => !v)}
+        careerOpen={careerOpen}
+        onCareerToggle={() => setCareerOpen((v) => !v)}
+        exportSlot={
+          <ExportMenu
+            open={exportOpen}
+            onToggle={() => setExportOpen((v) => !v)}
+            onClose={() => setExportOpen(false)}
+            heatmapPoints={visiblePoints}
+            matches={matches}
+            evidence={evidence}
+            focused={focusedMatch}
+            mapId={mapId}
+            scopeMatchCount={selectedMatchIds?.length}
+          />
+        }
         matchesOpen={matchesOpen}
         onMatchesToggle={() => setMatchesOpen((v) => !v)}
         scopedMatchCount={selectedMatchIds?.length}
@@ -661,6 +781,24 @@ const Dashboard: React.FC = () => {
       />
 
       {operatorProfile && <OperatorPanel profile={operatorProfile} />}
+
+      <AnalyticsPanel
+        open={analyticsOpen}
+        onClose={() => setAnalyticsOpen(false)}
+        scope={analyticsScope}
+        teams={teams}
+        tournament={focusedMatch?.tournament ?? null}
+        tournaments={tournaments}
+        defaultPair={defaultPair}
+      />
+
+      <CareerPanel
+        open={careerOpen}
+        onClose={() => setCareerOpen(false)}
+        playerId={selectedPlayer}
+      />
+
+      <ToastHost />
     </div>
   );
 };

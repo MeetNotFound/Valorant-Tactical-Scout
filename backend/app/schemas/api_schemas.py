@@ -10,9 +10,15 @@ class MatchOut(BaseModel):
     scheduled_start: Optional[datetime] = None
     team1_name: Optional[str] = None
     team2_name: Optional[str] = None
+    team1_id: Optional[str] = None
+    team2_id: Optional[str] = None
     map: Optional[str] = None
     total_rounds: int = 0
     has_ability_supplement: bool = False
+    # series score (maps won), derived from `games.winner_team_id`
+    team1_score: int = 0
+    team2_score: int = 0
+    winner_team_id: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -174,3 +180,244 @@ class AntiStratFinding(BaseModel):
 class AntiStratOut(BaseModel):
     team: Optional[str] = None
     findings: List[AntiStratFinding]
+
+
+# ---------------------------------------------------------------------------
+# Round analytics (round_stats backfill): momentum, opening duels,
+# post-plant conversion, economy / buy-phase.
+# ---------------------------------------------------------------------------
+
+
+class MomentumPointOut(BaseModel):
+    """One round on the momentum chart: cumulative round wins plus a running
+    win probability (share of the last `window` rounds won by team1)."""
+
+    round_index: int  # 0-based index across the scoped rounds
+    game_id: str
+    round_number: int
+    winner_team_id: Optional[str] = None
+    win_type: Optional[str] = None
+    team1_wins: int = 0
+    team2_wins: int = 0
+    # team1's share of rounds won in the trailing window (0..1), null early
+    momentum: Optional[float] = None
+
+
+class MomentumOut(BaseModel):
+    team1_id: Optional[str] = None
+    team1_name: Optional[str] = None
+    team2_id: Optional[str] = None
+    team2_name: Optional[str] = None
+    window: int = 5
+    points: List[MomentumPointOut] = []
+
+
+class OpeningDuelsOut(BaseModel):
+    """First-ball stats: who draws first blood, and whether it converts."""
+
+    rounds_with_first_blood: int = 0
+    first_bloods_team1: int = 0
+    first_bloods_team2: int = 0
+    # share of first bloods that went to team1 (0..1)
+    team1_first_blood_rate: Optional[float] = None
+    # rounds won by the team that drew first blood
+    converted_team1: int = 0
+    converted_team2: int = 0
+    conversion_rate: Optional[float] = None  # overall, 0..1
+    # first-blood rate -> round win, split by the side that got it
+    attack_fb_rounds: int = 0
+    attack_fb_won: int = 0
+    defend_fb_rounds: int = 0
+    defend_fb_won: int = 0
+    by_weapon: List[dict] = []  # {weapon, count, win_rate}
+    top_openers: List[dict] = []  # {player_id, name, first_bloods, conversion}
+
+
+class PostPlantOut(BaseModel):
+    """Spike conversion: plants, holds, defuses."""
+
+    rounds_planted: int = 0
+    total_rounds: int = 0
+    plant_rate: Optional[float] = None
+    # rounds where the attacking side planted AND won the round
+    post_plant_won: int = 0
+    post_plant_win_rate: Optional[float] = None
+    # rounds where defenders defused
+    defuses: int = 0
+    defuse_rate: Optional[float] = None  # of planted rounds
+    # win type breakdown across the scope
+    by_win_type: List[dict] = []  # {win_type, count}
+    # post-plant hold rate by the planting team
+    by_team: List[dict] = []  # {team_id, name, planted, held, hold_rate}
+
+
+class BuyTierOut(BaseModel):
+    """One buy tier row for the economy analyzer."""
+
+    tier: str  # full | force | eco
+    rounds: int = 0
+    wins: int = 0
+    win_rate: Optional[float] = None
+    avg_loadout: Optional[float] = None
+    avg_money: Optional[float] = None
+
+
+class EconomyOut(BaseModel):
+    """Buy-phase analyzer: how buy tier and loadout advantage decide rounds."""
+
+    total_rounds: int = 0
+    tiers: List[BuyTierOut] = []
+    # win rate when this side out-buys the opponent, bucketed by loadout gap
+    advantage_buckets: List[dict] = []  # {bucket, rounds, win_rate}
+    # round-win rate by side for reference
+    attack_win_rate: Optional[float] = None
+    defend_win_rate: Optional[float] = None
+    # upset watch: eco-tier team beating a full-buy opponent
+    eco_upsets: int = 0
+    full_buy_rounds: int = 0
+
+
+# ---------------------------------------------------------------------------
+# Player career pages
+# ---------------------------------------------------------------------------
+
+
+class PlayerCareerGameOut(BaseModel):
+    match_id: int
+    game_id: str
+    map_id: Optional[str] = None
+    tournament: Optional[str] = None
+    scheduled_start: Optional[datetime] = None
+    team_id: Optional[str] = None
+    opponent: Optional[str] = None
+    agent_id: Optional[str] = None
+    won: Optional[bool] = None
+    kills: int = 0
+    deaths: int = 0
+    assists: int = 0
+    headshots: int = 0
+    damage_dealt: int = 0
+    multikills: int = 0
+
+
+class PlayerCareerOut(BaseModel):
+    player_id: str
+    name: Optional[str] = None
+    team: Optional[str] = None
+    games: int = 0
+    rounds: int = 0
+    wins: int = 0
+    losses: int = 0
+    win_rate: Optional[float] = None
+    kills: int = 0
+    deaths: int = 0
+    assists: int = 0
+    kda: Optional[float] = None
+    kd: Optional[float] = None
+    headshots: int = 0
+    hs_rate: Optional[float] = None
+    avg_damage: Optional[float] = None  # per game
+    multikills: int = 0
+    # opening-duel record from round_stats
+    first_bloods: int = 0
+    first_blood_deaths: int = 0
+    # per-map and per-agent splits
+    by_map: List[dict] = []
+    by_agent: List[dict] = []
+    recent_games: List[PlayerCareerGameOut] = []
+
+
+# ---------------------------------------------------------------------------
+# Agent composition analyzer
+# ---------------------------------------------------------------------------
+
+
+class CompOut(BaseModel):
+    """One team composition (set of agents) and how it performed."""
+
+    agents: List[str] = []
+    games: int = 0
+    wins: int = 0
+    win_rate: Optional[float] = None
+    maps: List[str] = []
+
+
+class AgentCompOut(BaseModel):
+    map_id: Optional[str] = None
+    min_games: int = 1
+    comps: List[CompOut] = []
+    # per-agent presence + win rate (across the scoped games)
+    agents: List[dict] = []  # {agent_id, name, games, wins, win_rate}
+    # agent pairings that over/under-perform together
+    pairings: List[dict] = []  # {a, b, games, win_rate, lift}
+
+
+# ---------------------------------------------------------------------------
+# Tournament standings + head-to-head compare
+# ---------------------------------------------------------------------------
+
+
+class StandingsRowOut(BaseModel):
+    team_id: str
+    team_name: Optional[str] = None
+    matches_played: int = 0
+    wins: int = 0
+    losses: int = 0
+    maps_won: int = 0
+    maps_lost: int = 0
+    rounds_won: int = 0
+    rounds_lost: int = 0
+    round_diff: int = 0
+    points: int = 0  # 3 / 1 / 0 win-loss-tie convention
+
+
+class StandingsOut(BaseModel):
+    tournament: Optional[str] = None
+    stage: Optional[str] = None
+    rows: List[StandingsRowOut] = []
+
+
+class CompareOut(BaseModel):
+    """Head-to-head between two teams."""
+
+    team_a: str
+    team_b: str
+    team_a_name: Optional[str] = None
+    team_b_name: Optional[str] = None
+    series_played: int = 0
+    series_a_wins: int = 0
+    series_b_wins: int = 0
+    maps_a_wins: int = 0
+    maps_b_wins: int = 0
+    rounds_a_won: int = 0
+    rounds_b_won: int = 0
+    # first-blood / post-plant edges across their meetings
+    first_blood_a: int = 0
+    first_blood_b: int = 0
+    matches: List[dict] = []  # recent meetings, newest first
+
+
+# ---------------------------------------------------------------------------
+# "What would I do" sandbox: scenario -> modelled round win probability
+# ---------------------------------------------------------------------------
+
+
+class SandboxScenarioIn(BaseModel):
+    side: str = "attack"  # attack | defend
+    my_tier: str = "full"  # full | force | eco
+    opp_tier: str = "full"
+    map_id: Optional[str] = None
+    agent_id: Optional[str] = None
+    round_number: Optional[int] = None
+
+
+class SandboxOutcomeOut(BaseModel):
+    """Historical win probability for a buy scenario, with sample size."""
+
+    win_rate: Optional[float] = None
+    rounds: int = 0
+    # what history says about each of your possible buys vs the opponent
+    alternatives: List[dict] = []  # {tier, win_rate, rounds}
+    # supporting context
+    side_win_rate: Optional[float] = None
+    note: Optional[str] = None

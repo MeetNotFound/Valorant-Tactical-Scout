@@ -23,6 +23,14 @@ interface FilterBarProps {
   /** match browser: search events/teams and scope the heatmap */
   matchesOpen?: boolean;
   onMatchesToggle?: () => void;
+  /** analytics hub: momentum, duels, economy, comps, standings, H2H, sandbox */
+  analyticsOpen?: boolean;
+  onAnalyticsToggle?: () => void;
+  /** player career page (enabled once a player is picked) */
+  careerOpen?: boolean;
+  onCareerToggle?: () => void;
+  /** rendered in the tools row (the Export dropdown lives here) */
+  exportSlot?: React.ReactNode;
   /** matches currently feeding the heatmap (null/undefined = all) */
   scopedMatchCount?: number | null;
   selectedMap: string;
@@ -64,6 +72,11 @@ const FilterBar: React.FC<FilterBarProps> = ({
   onSelfScoutToggle,
   matchesOpen,
   onMatchesToggle,
+  analyticsOpen,
+  onAnalyticsToggle,
+  careerOpen,
+  onCareerToggle,
+  exportSlot,
   scopedMatchCount,
   selectedMap,
   selectedAgent,
@@ -188,6 +201,24 @@ const FilterBar: React.FC<FilterBarProps> = ({
 
       <div className="w-px h-6 bg-gray-700 mx-1" aria-hidden />
 
+      <button
+        onClick={onAnalyticsToggle}
+        className={toolCls(!!analyticsOpen, "bg-sky-500/90 border-sky-400 text-black")}
+        title="Analytics hub: round momentum, opening duels & post-plants, economy, agent comps, standings, head-to-head, what-would-I-do sandbox"
+      >
+        📊 Analytics
+      </button>
+      <button
+        onClick={onCareerToggle}
+        disabled={selectedPlayer === "all"}
+        className={`${toolCls(!!careerOpen, "bg-emerald-500/90 border-emerald-400 text-black")} ${
+          selectedPlayer === "all" ? "opacity-40 cursor-not-allowed" : ""
+        }`}
+        title="Player career page: totals, per-map/per-agent splits, recent games (pick a player first)"
+      >
+        🧑 Career
+      </button>
+      {exportSlot}
       <button
         onClick={onMatchesToggle}
         className={toolCls(!!matchesOpen, "bg-rose-500/90 border-rose-400 text-black")}

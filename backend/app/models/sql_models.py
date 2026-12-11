@@ -150,6 +150,78 @@ class UtilityPlacement(Base):
     agent = relationship("Agent", back_populates="placements")
 
 
+class RoundStat(Base):
+    """Per-round facts derived from the raw GRID event feed by
+    etl/backfill_round_stats.py: how the round ended, who drew first blood,
+    who planted/defused, and each side's buy-phase economy.
+
+    The `rounds` table only tracks side/winner/planted - everything the
+    opening-duel, post-plant and economy analyzers need lives here.
+    """
+
+    __tablename__ = "round_stats"
+
+    round_id = Column(String(100), primary_key=True)
+    game_id = Column(String(100), ForeignKey("games.game_id"), nullable=False)
+    match_id = Column(BigInteger, nullable=False)
+    round_number = Column(Integer, nullable=False)
+
+    # how the round ended (GRID team-won-round winType)
+    win_type = Column(String(30), nullable=True)
+    # winner_team_id already lives on `rounds`; denormalised here only for
+    # self-contained analytics queries
+    winner_team_id = Column(String(100), nullable=True)
+
+    # opening duel / first blood (first opponent kill of the round)
+    first_blood_killer_id = Column(String(100), nullable=True)
+    first_blood_killer_team_id = Column(String(100), nullable=True)
+    first_blood_victim_id = Column(String(100), nullable=True)
+    first_blood_victim_team_id = Column(String(100), nullable=True)
+    first_blood_weapon = Column(String(50), nullable=True)
+
+    # spike post-plant state
+    planter_team_id = Column(String(100), nullable=True)
+    planter_player_id = Column(String(100), nullable=True)
+    defuser_player_id = Column(String(100), nullable=True)
+
+    # sides + buy-phase economy, snapshot at end of freezetime (post-buy)
+    attacker_team_id = Column(String(100), nullable=True)
+    defender_team_id = Column(String(100), nullable=True)
+    attacker_money = Column(Integer, nullable=True)
+    attacker_loadout = Column(Integer, nullable=True)
+    attacker_networth = Column(Integer, nullable=True)
+    defender_money = Column(Integer, nullable=True)
+    defender_loadout = Column(Integer, nullable=True)
+    defender_networth = Column(Integer, nullable=True)
+    attacker_won = Column(Boolean, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    game = relationship("Game")
+
+
+class PlayerGameStat(Base):
+    """Final per-player stat line for one game (map), snapshotted from the
+    last seriesState of the feed. Powers player career pages."""
+
+    __tablename__ = "player_game_stats"
+
+    game_id = Column(String(100), ForeignKey("games.game_id"), primary_key=True)
+    player_id = Column(String(100), primary_key=True)
+    match_id = Column(BigInteger, nullable=False, index=True)
+    team_id = Column(String(100), nullable=True, index=True)
+    kills = Column(Integer, default=0)
+    deaths = Column(Integer, default=0)
+    assists = Column(Integer, default=0)
+    headshots = Column(Integer, default=0)
+    damage_dealt = Column(Integer, default=0)
+    damage_taken = Column(Integer, default=0)
+    multikills = Column(Integer, default=0)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    game = relationship("Game")
+
+
 class OperatorTendency(Base):
     __tablename__ = "operator_tendencies"
 

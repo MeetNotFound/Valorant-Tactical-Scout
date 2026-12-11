@@ -16,6 +16,49 @@ from app.schemas.api_schemas import (
 router = APIRouter()
 
 
+async def _series_scores(db: AsyncSession, match_ids: List[int]) -> dict:
+    """maps-won per team for each match, derived from `games` winners.
+
+    Returns {match_id: (team1_score, team2_score, winner_team_id)}.
+    """
+    if not match_ids:
+        return {}
+    game_rows = (
+        await db.execute(
+            select(Game.match_id, Game.winner_team_id, func.count())
+            .where(Game.match_id.in_(match_ids), Game.winner_team_id.isnot(None))
+            .group_by(Game.match_id, Game.winner_team_id)
+        )
+    ).all()
+    matches = (
+        await db.execute(
+            select(Match.match_id, Match.team1_id, Match.team2_id).where(
+                Match.match_id.in_(match_ids)
+            )
+        )
+    ).all()
+    out: dict = {}
+    team_map = {mid: (str(t1), str(t2)) for mid, t1, t2 in matches}
+    scores: dict = {mid: [0, 0] for mid, _t1, _t2 in matches}
+    for mid, winner, n in game_rows:
+        if mid not in scores or winner is None:
+            continue
+        t1, t2 = team_map[mid]
+        if str(winner) == t1:
+            scores[mid][0] += n
+        elif str(winner) == t2:
+            scores[mid][1] += n
+    for mid, (s1, s2) in scores.items():
+        t1, t2 = team_map[mid]
+        winner_id = None
+        if s1 > s2:
+            winner_id = t1
+        elif s2 > s1:
+            winner_id = t2
+        out[mid] = (s1, s2, winner_id)
+    return out
+
+
 @router.get("/tournaments", response_model=List[TournamentBriefOut])
 async def list_tournaments(db: AsyncSession = Depends(get_db)):
     """Distinct tournaments with match counts - feeds the match browser's
@@ -84,7 +127,16 @@ async def list_matches(
     )
     result = await db.execute(stmt)
     matches = result.scalars().all()
-    return matches
+    scores = await _series_scores(db, [m.match_id for m in matches])
+    out = []
+    for m in matches:
+        item = MatchOut.model_validate(m)
+        s1, s2, winner = scores.get(m.match_id, (0, 0, None))
+        item.team1_score = s1
+        item.team2_score = s2
+        item.winner_team_id = winner
+        out.append(item)
+    return out
 
 
 @router.get("/{match_id}", response_model=MatchDetailOut)
@@ -137,6 +189,9 @@ async def get_match(match_id: int, db: AsyncSession = Depends(get_db)):
         for r in roster_rows
     ]
 
+    scores = await _series_scores(db, [match_id])
+    s1, s2, winner = scores.get(match_id, (0, 0, None))
+
     return MatchDetailOut(
         match_id=match.match_id,
         tournament=match.tournament,
@@ -144,7 +199,12 @@ async def get_match(match_id: int, db: AsyncSession = Depends(get_db)):
         scheduled_start=match.scheduled_start,
         team1_name=match.team1_name,
         team2_name=match.team2_name,
+        team1_id=str(match.team1_id) if match.team1_id is not None else None,
+        team2_id=str(match.team2_id) if match.team2_id is not None else None,
         total_rounds=match.total_rounds,
+        team1_score=s1,
+        team2_score=s2,
+        winner_team_id=winner,
         games=games,
         players=players,
     )

@@ -1,5 +1,6 @@
 import React from "react";
 import { Match, TournamentBrief } from "@/lib/api";
+import { SkeletonRows } from "./Skeleton";
 
 interface MatchPanelProps {
   open: boolean;
@@ -140,6 +141,7 @@ const MatchPanel: React.FC<MatchPanelProps> = ({
       </div>
 
       <div className="flex-1 overflow-y-auto px-2 py-1">
+        {loading && <SkeletonRows rows={7} className="px-2 py-3" />}
         {matches.length === 0 && !loading && (
           <div className="text-xs text-gray-500 px-2 py-4 text-center">
             No matches found.
@@ -165,6 +167,11 @@ const MatchPanel: React.FC<MatchPanelProps> = ({
                     {m.team1_name || "?"}{" "}
                     <span className="text-gray-500">vs</span>{" "}
                     {m.team2_name || "?"}
+                    {(m.team1_score > 0 || m.team2_score > 0) && (
+                      <span className="ml-1.5 font-mono text-[10px] px-1 py-px rounded bg-gray-800 text-emerald-300 border border-gray-700">
+                        {m.team1_score}–{m.team2_score}
+                      </span>
+                    )}
                   </span>
                   <span className="text-[10px] font-mono text-gray-500 shrink-0">
                     {shortDate(m.scheduled_start)}
