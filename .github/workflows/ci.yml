@@ -19,9 +19,9 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           # Matches frontend/Dockerfile (node:18-alpine)
           node-version: 18
@@ -41,9 +41,9 @@ jobs:
     name: Backend - import smoke test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           # Matches backend/Dockerfile (python:3.11-slim)
           python-version: "3.11"
