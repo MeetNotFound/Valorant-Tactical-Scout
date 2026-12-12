@@ -138,6 +138,24 @@ const Dashboard: React.FC = () => {
   const [urlReady, setUrlReady] = useState(false);
   const bootedRef = useRef(false);
 
+  /** Fingerprint of the filters the heat layer is fetched for. A response is
+   * discarded unless this still matches at the moment it lands: without that
+   * rule the unfiltered boot request races the match-focus handler, and its
+   * `total_rounds_analyzed` (every round in the dataset) lands *after* focus
+   * pinned the slider to the match's own rounds - the focused view then read
+   * "Round 1 / 3801" over a 49-round match. Comparing at settle time rather
+   * than capture time makes the outcome order-independent. */
+  const heatScope = JSON.stringify([
+    mapId,
+    selectedAgent,
+    selectedSide,
+    selectedAbility,
+    roundRange,
+    selectedMatchIds,
+  ]);
+  const heatScopeRef = useRef(heatScope);
+  heatScopeRef.current = heatScope;
+
   const durationS = timeline?.duration_s ?? 0;
   const playheadS = progress * durationS;
 
@@ -151,6 +169,10 @@ const Dashboard: React.FC = () => {
   );
 
   const fetchHeatmap = useCallback(async () => {
+    // The scope this request is issued under; a response only applies while
+    // the screen still shows that scope (see heatScope for the race).
+    const scope = heatScope;
+    const superseded = () => scope !== heatScopeRef.current;
     setLoading(true);
     try {
       // Fetched per map/agent/side/round-window only: the points are a static
@@ -170,6 +192,7 @@ const Dashboard: React.FC = () => {
           ? { match_ids: selectedMatchIds.join(",") }
           : {}),
       });
+      if (superseded()) return;
       setHeatmapPoints(data.points);
       // Remember every ability this map has seen (accumulated, because a
       // narrow agent filter would otherwise collapse the dropdown to a
@@ -196,10 +219,16 @@ const Dashboard: React.FC = () => {
         setTotalRounds(data.total_rounds_analyzed || 24);
       }
     } catch (err) {
-      toast.fromError("Heatmap failed to load", err);
+      // A superseded request's failure is nobody's business: the request
+      // that still owns the scope owns the error surface too.
+      if (!superseded()) toast.fromError("Heatmap failed to load", err);
     } finally {
-      setLoading(false);
-      setBooting(false);
+      // Same rule for the spinner - a stale response landing last must not
+      // hide the state of the request that replaced it.
+      if (!superseded()) {
+        setLoading(false);
+        setBooting(false);
+      }
     }
   }, [
     mapId,
