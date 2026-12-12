@@ -1,7 +1,16 @@
 services:
   postgres:
-    image: postgis/postgis:15-3.3
+    # postgis/postgis ships amd64 only, so it cannot run on an ARM cloud VM
+    # (Oracle Always Free is ARM). Override with the community arm64 port of
+    # the same image when deploying there:
+    #   POSTGRES_IMAGE=imresamu/postgis-arm64:15-3.5.4-alpine3.22 docker compose up -d
+    # The default is untouched for local x86 machines.
+    image: ${POSTGRES_IMAGE:-postgis/postgis:15-3.3}
     container_name: valorant_postgres
+    # Come back up after a reboot with nobody there to run compose - the point
+    # of the cloud deploy is that the stack survives without a laptop attached.
+    # "unless-stopped" still lets an explicit `docker compose stop` stick.
+    restart: unless-stopped
     environment:
       POSTGRES_DB: valorant_scout
       POSTGRES_USER: scout
@@ -19,6 +28,7 @@ services:
   backend:
     build: ./backend
     container_name: valorant_backend
+    restart: unless-stopped
     ports:
       - "8000:8000"
     environment:
@@ -41,6 +51,7 @@ services:
   frontend:
     build: ./frontend
     container_name: valorant_frontend
+    restart: unless-stopped
     ports:
       - "5173:5173"
     environment:
