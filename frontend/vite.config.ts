@@ -11,6 +11,14 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Vite rejects requests whose Host header it does not recognise (a
+    // 403 "Blocked request ... not allowed"). Localhost is always fine,
+    // but a shared link - cloudflared tunnel, LAN IP, deployed host -
+    // arrives with a foreign host and would be blocked. The dev server is
+    // only published on localhost by compose, so allowing any host here
+    // does not widen the local surface; it just stops Vite from being the
+    // thing that breaks a demo link.
+    allowedHosts: true,
     proxy: {
       // Must be the compose service name: inside the frontend container
       // "localhost" is the container itself, so proxying there returned the

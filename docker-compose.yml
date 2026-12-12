@@ -44,7 +44,12 @@ services:
     ports:
       - "5173:5173"
     environment:
-      VITE_API_BASE_URL: http://localhost:8000
+      # Baked into the bundle when Vite starts. Default keeps local dev hitting
+      # the backend directly; for a shared/tunnelled URL point this at an
+      # origin the *visitor's* browser can reach (their localhost is not yours):
+      #   VITE_API_BASE_URL=https://<public-url> docker compose up -d frontend
+      # Setting it to the frontend's own URL routes /api through Vite's proxy.
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
     depends_on:
       backend:
         condition: service_started
