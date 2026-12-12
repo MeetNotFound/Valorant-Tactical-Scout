@@ -547,6 +547,7 @@ export function getSandbox(params: {
   my_tier: string;
   opp_tier: string;
   map_id?: string;
+  match_id?: number;
   round_number?: number;
   agent_id?: string;
 }): Promise<SandboxOutcome> {
@@ -563,6 +564,7 @@ export function getPlayerCareer(playerId: string): Promise<PlayerCareer> {
 
 export function getComps(params: {
   map_id?: string;
+  match_id?: number;
   min_games?: number;
   limit?: number;
 }): Promise<AgentCompOut> {

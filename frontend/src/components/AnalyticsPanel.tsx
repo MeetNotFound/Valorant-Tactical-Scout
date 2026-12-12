@@ -326,10 +326,13 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
       } else if (tab === "economy") {
         setEconomy(await getEconomy(scope));
       } else if (tab === "comps") {
+        // a focused match only has 1-2 games per side - drop the min-games
+        // floor so its compositions still appear
         setComps(
           await getComps({
             map_id: scope.map_id,
-            min_games: compsMinGames,
+            match_id: scope.match_id,
+            min_games: scope.match_id != null ? 1 : compsMinGames,
             limit: 15,
           })
         );
@@ -353,6 +356,7 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
             my_tier: sbMyTier,
             opp_tier: sbOppTier,
             map_id: scope.map_id,
+            match_id: scope.match_id,
           })
         );
       }
@@ -637,18 +641,25 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
           return <div className="text-xs text-gray-500">No data in scope.</div>;
         return (
           <div className="space-y-3">
-            <div className="flex items-center gap-2 text-xs text-gray-400">
-              <span>Min games:</span>
-              <input
-                type="range"
-                min={1}
-                max={20}
-                value={compsMinGames}
-                onChange={(e) => setCompsMinGames(parseInt(e.target.value, 10))}
-                className="flex-1 accent-blue-500"
-              />
-              <span className="font-mono w-5 text-right">{compsMinGames}</span>
-            </div>
+            {scope.match_id != null ? (
+              <div className="text-[10px] text-gray-600">
+                Compositions played in the focused match (both sides, every
+                game of the series).
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-xs text-gray-400">
+                <span>Min games:</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={20}
+                  value={compsMinGames}
+                  onChange={(e) => setCompsMinGames(parseInt(e.target.value, 10))}
+                  className="flex-1 accent-blue-500"
+                />
+                <span className="font-mono w-5 text-right">{compsMinGames}</span>
+              </div>
+            )}
             <div className="space-y-1.5">
               <div className="text-[10px] uppercase tracking-wider text-gray-500 font-bold">
                 Compositions
@@ -745,14 +756,26 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {standings.rows.slice(0, 20).map((r, i) => (
+                  {standings.rows.slice(0, 20).map((r, i) => {
+                    const inMatch =
+                      !!defaultPair &&
+                      (defaultPair[0] === r.team_name ||
+                        defaultPair[1] === r.team_name);
+                    return (
                     <tr
                       key={r.team_id}
-                      className="border-t border-gray-800 text-gray-300"
+                      className={`border-t border-gray-800 ${
+                        inMatch
+                          ? "text-sky-200 bg-sky-500/10"
+                          : "text-gray-300"
+                      }`}
                     >
                       <td className="py-1.5 font-mono text-gray-500">{i + 1}</td>
                       <td className="truncate max-w-[130px]" title={r.team_name || ""}>
                         {r.team_name || r.team_id}
+                        {inMatch && (
+                          <span className="ml-1 text-[9px] text-sky-400">●</span>
+                        )}
                       </td>
                       <td className="text-right font-mono">
                         {r.wins}–{r.losses}
@@ -776,7 +799,8 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                         {r.points}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -923,6 +947,12 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
             <div className="text-xs text-gray-400">
               “What would I do?” — historical round-win chance for a buy
               scenario, with the alternatives history favours.
+              {scope.match_id != null && (
+                <span className="text-sky-400">
+                  {" "}
+                  Sample: this match's rounds only.
+                </span>
+              )}
             </div>
             <div className="flex gap-2">
               <select

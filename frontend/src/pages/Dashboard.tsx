@@ -320,13 +320,12 @@ const Dashboard: React.FC = () => {
       setRoundRange(null);
       setSelectedPlayer("all");
       setCurrentRound(1);
-      // anti-strat perspective only survives if that team plays this match
+      // anti-strat dropdown only offers this match's two sides: keep the
+      // current pick when that team plays here, otherwise default to team 1
       setAntiTeam((prev) =>
-        prev !== "all" &&
-        prev !== detail.team1_name &&
-        prev !== detail.team2_name
-          ? "all"
-          : prev
+        prev === detail.team1_name || prev === detail.team2_name
+          ? prev
+          : detail.team1_name ?? detail.team2_name ?? "all"
       );
       if (game) {
         setMapId(toUiMapId(game.map_id));
@@ -554,10 +553,30 @@ const Dashboard: React.FC = () => {
     [players, selfScout]
   );
 
+  // anti-strat team options: a focused match only offers its own two sides
+  // (the dropdown used to list every team, which made picks miss the match)
+  const antiStratTeams = useMemo(() => {
+    if (!focusedMatch) return teams;
+    return [focusedMatch.team1_name, focusedMatch.team2_name].filter(
+      (t): t is string => !!t
+    );
+  }, [focusedMatch, teams]);
+
+  /** map any desired anti-strat team onto the focused match's sides */
+  const fitAntiTeam = useCallback(
+    (want: string) => {
+      if (!focusedMatch) return want;
+      if (want === focusedMatch.team1_name || want === focusedMatch.team2_name)
+        return want;
+      return focusedMatch.team1_name ?? focusedMatch.team2_name ?? "all";
+    },
+    [focusedMatch]
+  );
+
   const handleSelfScout = useCallback(() => {
     const next = !selfScout;
     setSelfScout(next);
-    setAntiTeam(next ? SELF_SCOUT_TEAM : "all");
+    setAntiTeam(fitAntiTeam(next ? SELF_SCOUT_TEAM : "all"));
     if (next) {
       setAntiOpen(true);
       // keep the current player only if they are on the scout team
@@ -569,7 +588,7 @@ const Dashboard: React.FC = () => {
     } else {
       setSelectedPlayer("all");
     }
-  }, [selfScout, players]);
+  }, [selfScout, players, fitAntiTeam]);
 
   // --- coach playbook ------------------------------------------------------
   const playbookState: PlaybookState = useMemo(
@@ -609,7 +628,7 @@ const Dashboard: React.FC = () => {
             ? { from: s.roundFrom, to: s.roundTo }
             : null
         );
-        setAntiTeam(s.antiTeam);
+        setAntiTeam(fitAntiTeam(s.antiTeam));
         setSelfScout(s.selfScout);
         if (s.antiTeam !== "all") setAntiOpen(true);
       };
@@ -622,7 +641,7 @@ const Dashboard: React.FC = () => {
         applyRest();
       }
     },
-    [mapId, totalRounds]
+    [mapId, totalRounds, fitAntiTeam]
   );
 
   const handleProgress = useCallback((frac: number) => {
@@ -751,7 +770,8 @@ const Dashboard: React.FC = () => {
         open={antiOpen}
         onClose={() => setAntiOpen(false)}
         team={antiTeam}
-        teams={teams}
+        teams={antiStratTeams}
+        scoped={!!focusedMatch}
         onTeamChange={setAntiTeam}
         findings={antiStrat?.findings ?? []}
         loading={antiLoading}

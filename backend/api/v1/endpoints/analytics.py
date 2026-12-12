@@ -487,6 +487,9 @@ async def sandbox(
     my_tier: str = Query("full", pattern="^(full|force|eco)$"),
     opp_tier: str = Query("full", pattern="^(full|force|eco)$"),
     map_id: Optional[str] = Query(None),
+    match_id: Optional[int] = Query(
+        None, description="Only rounds of this match (match focus)."
+    ),
     round_number: Optional[int] = Query(None, ge=1),
     agent_id: Optional[str] = Query(None),
 ):
@@ -501,6 +504,8 @@ async def sandbox(
     ).join(Game, Game.game_id == RoundStat.game_id)
     if map_id:
         stmt = stmt.where(Game.map_id.ilike(map_id))
+    if match_id is not None:
+        stmt = stmt.where(RoundStat.match_id == match_id)
     if round_number is not None:
         stmt = stmt.where(RoundStat.round_number == round_number)
     if agent_id:
@@ -763,6 +768,9 @@ async def player_career(player_id: str, db: AsyncSession = Depends(get_db)):
 async def agent_comps(
     db: AsyncSession = Depends(get_db),
     map_id: Optional[str] = Query(None),
+    match_id: Optional[int] = Query(
+        None, description="Only games of this match (match focus)."
+    ),
     min_games: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
 ):
@@ -781,6 +789,8 @@ async def agent_comps(
     )
     if map_id:
         stmt = stmt.where(Game.map_id.ilike(map_id))
+    if match_id is not None:
+        stmt = stmt.where(Game.match_id == match_id)
     rows = (await db.execute(stmt)).all()
 
     comps = defaultdict(lambda: [0, 0, set()])  # agent tuple -> [games, wins, maps]

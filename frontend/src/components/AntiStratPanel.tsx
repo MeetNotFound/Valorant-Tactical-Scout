@@ -6,6 +6,8 @@ interface AntiStratPanelProps {
   onClose: () => void;
   team: string;
   teams: string[];
+  /** true while a match is focused: only that match's two sides are offered */
+  scoped?: boolean;
   onTeamChange: (team: string) => void;
   findings: AntiStratFinding[];
   loading: boolean;
@@ -25,6 +27,7 @@ const AntiStratPanel: React.FC<AntiStratPanelProps> = ({
   onClose,
   team,
   teams,
+  scoped,
   onTeamChange,
   findings,
   loading,
@@ -35,15 +38,20 @@ const AntiStratPanel: React.FC<AntiStratPanelProps> = ({
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-700">
         <h3 className="text-xs font-bold text-purple-400 uppercase tracking-wider">
           🧠 Anti-Strat
+          {scoped && (
+            <span className="ml-2 text-gray-500 normal-case tracking-normal">
+              focused match
+            </span>
+          )}
         </h3>
         <div className="flex items-center gap-2">
           <select
             value={team}
             onChange={(e) => onTeamChange(e.target.value)}
             className={selectCls}
-            title="Team to analyse"
+            title={scoped ? "Side of the focused match to analyse" : "Team to analyse"}
           >
-            <option value="all">All teams</option>
+            {!scoped && <option value="all">All teams</option>}
             {teams.map((t) => (
               <option key={t} value={t}>
                 {t}
@@ -87,7 +95,9 @@ const AntiStratPanel: React.FC<AntiStratPanelProps> = ({
           })}
         {!loading && findings.length === 0 && (
           <div className="text-xs text-gray-500">
-            No findings yet - pick a team or wait for the ETL.
+            {scoped
+              ? "No findings for this side of the focused match."
+              : "No findings yet - pick a team or wait for the ETL."}
           </div>
         )}
       </div>

@@ -211,6 +211,8 @@ const Map3D: React.FC<Map3DProps> = ({
   const [showCalloutNames, setShowCalloutNames] = useState(true);
   /** pre-aim rays: draw each player's last known aim direction on the map */
   const [showAimRays, setShowAimRays] = useState(false);
+  /** ability-cast heat overlay (the point cloud) - toggleable from the toolbar */
+  const [showHeat, setShowHeat] = useState(true);
   // Store animation mixers per agent for updates
   const mixerRef = useRef<Map<string, THREE.AnimationMixer>>(new Map());
   const agentModelRef = useRef<Map<string, THREE.Group>>(new Map());
@@ -1380,6 +1382,13 @@ const Map3D: React.FC<Map3DProps> = ({
 
   // --- heatmap layer ------------------------------------------------------
   const heatmapObjRef = useRef<THREE.Points | null>(null);
+  /** mirror of showHeat readable from the build effect without re-building
+   * the point cloud every time the toggle flips */
+  const showHeatRef = useRef(true);
+  useEffect(() => {
+    showHeatRef.current = showHeat;
+    if (heatmapObjRef.current) heatmapObjRef.current.visible = showHeat;
+  }, [showHeat]);
 
   useEffect(() => {
     if (!scene) return;
@@ -1474,6 +1483,7 @@ const Map3D: React.FC<Map3DProps> = ({
 
     const heatmap = new THREE.Points(geometry, material);
     heatmap.name = "heatmap_layer";
+    heatmap.visible = showHeatRef.current;
     heatmap.renderOrder = 10;
     scene.add(heatmap);
     heatmapObjRef.current = heatmap;
@@ -1529,6 +1539,17 @@ const Map3D: React.FC<Map3DProps> = ({
           title="Draw each player's last known aim direction as a ray (from ability-cast telemetry)"
         >
           {showAimRays ? "🎯 Pre-aim: on" : "🎯 Pre-aim"}
+        </button>
+        <button
+          onClick={() => setShowHeat((v) => !v)}
+          className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
+            showHeat
+              ? "bg-orange-500/90 border-orange-400 text-black"
+              : "bg-black/80 border-gray-700 text-gray-200 hover:border-gray-500"
+          }`}
+          title="Show or hide the ability heat overlay (cast locations)"
+        >
+          {showHeat ? "🔥 Heat: on" : "🔥 Heat"}
         </button>
         {hasCut && (
           <button
