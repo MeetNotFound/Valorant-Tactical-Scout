@@ -332,40 +332,55 @@ const Dashboard: React.FC = () => {
    * this one match - map, round 1, round counter, heat, replay, evidence,
    * anti-strat and operator profile all follow. Returns whether the focus
    * was applied (the URL boot-restore relies on it). */
-  const handleSelectMatch = useCallback(async (m: Match): Promise<boolean> => {
-    try {
-      const detail = await getMatch(m.match_id);
-      const game = detail.games[0] ?? null;
-      setFocusedMatch(detail);
-      // heat: exactly this match (the map-change effect drops stale cells)
-      setSelectedMatchIds([m.match_id]);
-      // fresh context: drop filters that described the previous view
-      setIsPlaying(false);
-      setSeekReq(null);
-      setProgress(0);
-      setSelectedAgent("all");
-      setSelectedSide("all");
-      setSelectedAbility("all");
-      setRoundRange(null);
-      setSelectedPlayer("all");
-      setCurrentRound(1);
-      // anti-strat dropdown only offers this match's two sides: keep the
-      // current pick when that team plays here, otherwise default to team 1
-      setAntiTeam((prev) =>
-        prev === detail.team1_name || prev === detail.team2_name
-          ? prev
-          : detail.team1_name ?? detail.team2_name ?? "all"
-      );
-      if (game) {
-        setMapId(toUiMapId(game.map_id));
-        setTotalRounds(game.round_count || 24);
+  const handleSelectMatch = useCallback(
+    async (m: Match, preferredMapId?: string): Promise<boolean> => {
+      try {
+        const detail = await getMatch(m.match_id);
+        // A shared link can name a specific map of this match. Resolve the game
+        // from it so mapId and the round slider's bound always describe the
+        // *same* game - taking games[0] here and letting the caller swap the map
+        // afterwards left the slider offering rounds the displayed map lacks
+        // (a Pearl link inherited Ascent's 21 rounds; Pearl has 15, so rounds
+        // 16-21 404'd and the replay showed nothing).
+        const wanted = preferredMapId ? toUiMapId(preferredMapId) : null;
+        const game =
+          (wanted
+            ? detail.games.find((g) => toUiMapId(g.map_id) === wanted)
+            : undefined) ??
+          detail.games[0] ??
+          null;
+        setFocusedMatch(detail);
+        // heat: exactly this match (the map-change effect drops stale cells)
+        setSelectedMatchIds([m.match_id]);
+        // fresh context: drop filters that described the previous view
+        setIsPlaying(false);
+        setSeekReq(null);
+        setProgress(0);
+        setSelectedAgent("all");
+        setSelectedSide("all");
+        setSelectedAbility("all");
+        setRoundRange(null);
+        setSelectedPlayer("all");
+        setCurrentRound(1);
+        // anti-strat dropdown only offers this match's two sides: keep the
+        // current pick when that team plays here, otherwise default to team 1
+        setAntiTeam((prev) =>
+          prev === detail.team1_name || prev === detail.team2_name
+            ? prev
+            : detail.team1_name ?? detail.team2_name ?? "all"
+        );
+        if (game) {
+          setMapId(toUiMapId(game.map_id));
+          setTotalRounds(game.round_count || 24);
+        }
+        return true;
+      } catch (err) {
+        toast.fromError("Failed to focus match", err);
+        return false;
       }
-      return true;
-    } catch (err) {
-      toast.fromError("Failed to focus match", err);
-      return false;
-    }
-  }, []);
+    },
+    []
+  );
 
   /** back to the whole dataset (chip ✕) */
   const handleClearFocus = useCallback(() => {
@@ -386,11 +401,19 @@ const Dashboard: React.FC = () => {
       const focusId = url.match ?? loadFocusId();
       let focused = false;
       if (focusId) {
-        const ok = await handleSelectMatch({ match_id: focusId } as Match);
+        // pass url.map so the focus handler picks *that* game of the match -
+        // its round_count is what bounds the slider
+        const ok = await handleSelectMatch(
+          { match_id: focusId } as Match,
+          url.map
+        );
         if (ok) focused = true;
         else saveFocusId(null);
       }
-      if (url.map) setMapId(toUiMapId(url.map));
+      // Only an unfocused view takes its map from the URL: when focused, the
+      // handler above already chose a map *and* the matching round bound, and
+      // overwriting the map here would desync them again.
+      if (url.map && !focused) setMapId(toUiMapId(url.map));
       if (url.agent) setSelectedAgent(url.agent);
       if (url.side) setSelectedSide(url.side);
       if (url.ability) setSelectedAbility(url.ability);
