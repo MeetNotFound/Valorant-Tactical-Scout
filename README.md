@@ -12,7 +12,8 @@ A full-stack 3D tactical analysis platform for VALORANT esports coaches. Ingests
 |-------------|--------|----------|
 | Working project (live URL) | Deploy via Docker / Vercel + Render | `docker-compose.yml` |
 | Code repository (public GitHub) | This repo | `.git/` |
-| Demo video (max 3 min, YouTube) | To be recorded | `/docs` |
+| Demo video (max 3 min, YouTube) | 3-minute script below; still to record | `docs/` (screenshots) |
+| Screenshots | Captured from the live app | `docs/*.png` |
 | Methodology write-up | Below | `METHODOLOGY.md` |
 | Tooling explanation (JetBrains) | Below | `TOOLING.md` |
 | Category selection | Category 1 (VAL/GC) | Devpost submission |
@@ -28,6 +29,7 @@ D:\Hackathon\Valorant-Tactical-Scout\
 ├── etl/                     # GRID .zst stream parser → PostgreSQL
 ├── frontend/                # React + TypeScript + Three.js + Vite
 │   └── src/
+├── docs/                    # Screenshots captured from the live app
 ├── docker-compose.yml       # Postgres + backend + frontend
 └── README.md
 ```
@@ -35,6 +37,72 @@ D:\Hackathon\Valorant-Tactical-Scout\
 Model assets live next to the repo in `D:\Hackathon\Models` and are mounted
 read-only into the frontend container (`../Models:/app/public/models`), so no
 symlinks are required.
+
+---
+
+## Feature Tour
+
+![Focused match with the 3D utility heat layer](docs/dashboard-focus.png)
+
+| Feature | What it does |
+|---------|--------------|
+| **Match focus** | Search a match (or open a shared `?match=` link) and the whole app re-scopes to it: map, round slider, heat layer, replay, evidence, anti-strat. The chip under the search bar carries the **series score** (`0–2`) plus event and stage. |
+| **Shareable URLs** | Every filter and the active match live in the query string, so a copied link reproduces the sender's exact view. With no query string the last focused match is restored from local storage. |
+| **3D utility heat layer** | Authentic map GLBs with GRID-recorded cast positions binned into a spatial heat layer. `🔥 Heat` in the toolbar toggles it; `Pan`, `Locations`, `Pre-aim` and `Cut away above level` change what is drawn. |
+| **Round replay** | Scrub or play the timeline to walk each round in 3D with animated agent models. |
+| **Evidence panel** | Every view states its sample size — matches, rounds, agents and maps behind the numbers. |
+| **Export** | Heatmap CSV, match-list CSV, or a full JSON snapshot (filters + evidence + points). |
+| **Skeletons & error toasts** | Panels show loading skeletons while fetching; a failed request raises a toast instead of leaving an empty panel. |
+
+### Analytics hub
+
+![Momentum chart for the focused match](docs/analytics-momentum.png)
+
+Seven tabs, each scoped to the focused match — or to the whole dataset when
+nothing is focused:
+
+| Tab | Contents |
+|-----|----------|
+| 📈 **Momentum** | Per-round win trace for both sides plus a rolling 5-round win share. |
+| 🎯 **Duels** | Opening duels / first bloods (share and weapons) and post-plant conversion (plant rate, post-plant win rate, defuses, win types). |
+| 💰 **Economy** | Round outcomes broken down by your buy versus the opponent's buy. |
+| 🧬 **Comps** | Agent compositions and their win rates; the min-games floor drops to 1 for a focused match. |
+| 🏆 **Standings** | Tournament table — focusing a match auto-selects its tournament and highlights both teams' rows. |
+| ⚔️ **H2H** | Head-to-head series between two teams, preselected from the focused match. |
+| 🔮 **Sandbox** | "What would I do?" — model a side, buy and agent scenario against the same data. |
+
+![Standings with both focused teams highlighted](docs/analytics-standings.png)
+
+### Anti-strat
+
+A rules engine over side splits, pistols, post-plants, map pool and Operator
+impact. While a match is focused the team dropdown offers **only that match's
+two sides** (defaulting to team 1), so the findings describe the game on
+screen rather than every team in the dataset.
+
+![Anti-strat findings for the focused match](docs/antistrat-focused.png)
+
+### Rest of the toolbar
+
+- **Player career page** — totals, per-map and per-agent splits, recent games (pick a player first).
+- **Match browser** — search events or teams, scope the heatmap to an entire tournament.
+- **Playbook** — save/load filter setups and coach notes (stored locally).
+- **Self-Scout** — analyse Cloud9: roster filter, player list and anti-strat all switch to C9.
+- **Operator profiler** — aggression profiles and preferred angles for the selected player.
+
+---
+
+## Demo Script (3 minutes)
+
+| Time | Beat |
+|------|------|
+| 0:00–0:20 | **Open a match.** Search `LOUD`, pick *Evil Geniuses (1) vs LOUD*. The chip shows the `0–2` series score and the map, round slider, heat layer and replay all re-scope to it. |
+| 0:20–0:50 | **Read the round story.** Analytics → **Momentum** to see where the series turned, then **Duels** for first bloods and post-plant conversion. |
+| 0:50–1:20 | **Economics.** Analytics → **Economy**: which buys actually won rounds. |
+| 1:20–1:50 | **What to call.** Close Analytics, open **Anti-Strat** — the team dropdown offers only the two sides in this match, and every finding is computed from these rounds. |
+| 1:50–2:20 | **Context.** Analytics → **Standings** highlights both teams in their tournament table; **H2H** preselects the pair. |
+| 2:20–2:40 | **Hand it over.** Copy the URL — it reproduces this exact view for the judge — then Export → **Snapshot JSON**. |
+| 2:40–3:00 | **Evidence.** Point at the evidence panel: every number states the matches and rounds behind it. |
 
 ---
 
@@ -81,6 +149,16 @@ docker compose exec -T backend python /etl/ingest_grid.py --match-id 2748743
 docker compose exec -T backend python /etl/ingest_grid.py --all
 ```
 
+### 4. Backfill the analytics aggregates
+The analytics tabs read `round_stats` and `player_game_stats`, which are
+derived from the raw events rather than ingested directly:
+```bash
+docker compose exec -T backend python /etl/backfill_round_stats.py
+```
+Re-runs are safe (`ON CONFLICT DO NOTHING`); delete the rows first to refresh
+an existing range. Inserts are chunked to stay under asyncpg's 32,767-parameter
+limit, so a full rebuild is one command.
+
 ---
 
 ## Methodology (Summary)
@@ -114,4 +192,7 @@ MIT License. See `LICENSE`.
 
 **Data Note:** GRID esports data from Cloud9's `stl-hackathon-2026-grid-starter` is proprietary and licensed only for hackathon use. Do not redistribute. This repository contains code only.
 
-**Asset Note:** Valorant agent and map 3D models are Riot Games IP, used locally for demonstration only. Not committed to this repository.
+**Asset Note:** Valorant agent and map 3D models are Riot Games IP. They come
+from third-party model sites, are used locally for demonstration only, and are
+**not** committed to this repository (see `.gitignore`) or redistributed with it.
+Only the code in this repo is MIT-licensed.
