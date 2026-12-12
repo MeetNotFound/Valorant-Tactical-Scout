@@ -20,5 +20,25 @@ export default defineConfig({
   },
   build: {
     outDir: "dist",
+    // three.js is a single monolithic vendor: 597 kB of the 913 kB bundle and
+    // not further splittable without forking it, so it gets its own chunk and
+    // the limit is raised to match. What this buys is cache isolation - an app
+    // edit now re-downloads only the 174 kB app chunk instead of the whole 3D
+    // engine, and a three upgrade doesn't invalidate app code. The limit is set
+    // from the measured vendor size, not rounded up to silence the warning: if
+    // the app chunk ever crosses it, that is real and will surface.
+    chunkSizeWarningLimit: 620,
+    rollupOptions: {
+      output: {
+        manualChunks(id: string) {
+          if (id.includes("node_modules/three")) return "three";
+          if (
+            id.includes("node_modules/react") ||
+            id.includes("node_modules/scheduler")
+          )
+            return "react";
+        },
+      },
+    },
   },
 });

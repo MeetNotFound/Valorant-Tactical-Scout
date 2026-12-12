@@ -32,7 +32,11 @@ services:
       - ./backend:/app
       # ETL + GRID data mounted so `docker exec valorant_backend python /etl/ingest_grid.py` works
       - ./etl:/etl
-      - ../stl-hackathon-2026-grid-starter-main:/data/grid:ro
+      # Overridable so a clone that lands elsewhere doesn't need compose edits:
+      #   GRID_DATA_DIR=../my-grid-folder docker compose up -d
+      # If this path is wrong Docker creates an empty directory in its place,
+      # so the ETL silently finds no events - check `docker compose config`.
+      - ${GRID_DATA_DIR:-../stl-hackathon-2026-grid-starter-main}:/data/grid:ro
 
   frontend:
     build: ./frontend
@@ -49,7 +53,10 @@ services:
       - /app/node_modules
       # The repo's public/models is a Windows symlink to D:\Hackathon\Models,
       # which does not resolve inside the container - mount the real folder.
-      - ../Models:/app/public/models:ro
+      # Same override as the GRID data: MODELS_DIR=../my-models docker compose up
+      # Without it the app still runs - agents fall back to placeholder
+      # geometry - but the 3D characters stay missing.
+      - ${MODELS_DIR:-../Models}:/app/public/models:ro
 
 volumes:
   postgres_data:

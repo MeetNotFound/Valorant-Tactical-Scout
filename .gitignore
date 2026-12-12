@@ -1,5 +1,9 @@
 # Cloud9 GRID data: licensed, NEVER commit
-../stl-hackathon-2026-grid-starter/
+# The events live *outside* this repo (../stl-hackathon-2026-grid-starter-main),
+# so there is no in-repo path to ignore - and a "../..." pattern would not work
+# regardless, since .gitignore cannot match parent directories. These extension
+# rules are the real guard: they stop a stray copy of the events from being
+# staged if one ever lands inside the repo.
 *.zst
 *.jsonl
 *.parquet

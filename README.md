@@ -128,12 +128,32 @@ screen rather than every team in the dataset.
 ### 1. Clone GRID data (required, do NOT commit)
 ```bash
 cd D:\Hackathon
-git clone --filter=blob:none --sparse https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git
-cd stl-hackathon-2026-grid-starter
+git clone --filter=blob:none --sparse https://github.com/cloud9esports/stl-hackathon-2026-grid-starter.git stl-hackathon-2026-grid-starter-main
+cd stl-hackathon-2026-grid-starter-main
 git sparse-checkout set val val-ability-supplements meta
 ```
+> The target directory name matters: `docker-compose.yml` mounts
+> `../stl-hackathon-2026-grid-starter-main` by default. Cloning without the
+> explicit name produces `stl-hackathon-2026-grid-starter`, and Docker then
+> *creates an empty directory* at the mounted path instead of failing — the
+> ETL finds no events and the app comes up with zero data and no clear error.
+> If your data lives elsewhere, set `GRID_DATA_DIR` rather than editing compose:
+> ```bash
+> GRID_DATA_DIR=../my-grid-folder docker compose up -d
+> ```
 
-### 2. Run with Docker
+### 2. Provide the 3D agent models (optional, do NOT commit)
+The character GLBs are Riot IP and stay out of git, so a fresh clone has none.
+Without them the app still runs — agents render as placeholder geometry — but
+the 3D characters are missing. `docker-compose.yml` mounts `../Models` by
+default; point `MODELS_DIR` at your own copy if it lives elsewhere:
+```bash
+MODELS_DIR=../Models docker compose up -d
+```
+Expected layout: `Agents/<Agent>/<Agent>_Idle.glb` and
+`Agents/<Agent>/<Agent>_Walk_Forward.glb` for each agent you want rendered.
+
+### 3. Run with Docker
 ```bash
 cd D:\Hackathon\Valorant-Tactical-Scout
 docker compose up -d
@@ -142,14 +162,21 @@ docker compose up -d
 - Backend API: http://localhost:8000
 - API Docs: http://localhost:8000/docs
 
-### 3. Ingest data
+Confirm the mounts landed before ingesting — a wrong path shows up as an empty
+directory here rather than as an error later:
+```bash
+docker compose exec backend ls /data/grid
+docker compose exec frontend ls /app/public/models/Agents | head
+```
+
+### 4. Ingest data
 ```bash
 docker compose exec -T backend python /etl/ingest_grid.py --match-id 2748743
 # or ingest all series (long-running, commits per series):
 docker compose exec -T backend python /etl/ingest_grid.py --all
 ```
 
-### 4. Backfill the analytics aggregates
+### 5. Backfill the analytics aggregates
 The analytics tabs read `round_stats` and `player_game_stats`, which are
 derived from the raw events rather than ingested directly:
 ```bash
