@@ -6,7 +6,11 @@
 *.sqlite
 
 # Riot Games assets: do not commit to public repo
-frontend/public/models/
+# No trailing slash: frontend/public/models is a symlink to D:\Hackathon\Models,
+# and a slash-only pattern matches directories but not the symlink itself -
+# which is how it got committed and broke the CI build (vite chokes on the
+# broken link when copying public/ on a machine without D:\Hackathon\Models).
+frontend/public/models
 
 # Node / Python
 node_modules/
