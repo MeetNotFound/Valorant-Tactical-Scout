@@ -24,6 +24,9 @@ import { toast } from "./Toast";
 interface AnalyticsPanelProps {
   open: boolean;
   onClose: () => void;
+  /** active analytics tab - lifted so a shareable URL can deep-link to it */
+  tab: Tab;
+  onTabChange: (t: Tab) => void;
   /** current scoping: focused match id and/or the on-screen map */
   scope: AnalyticsScope;
   /** every team name (compare selectors) */
@@ -36,7 +39,8 @@ interface AnalyticsPanelProps {
   defaultPair?: [string, string] | null;
 }
 
-type Tab =
+/** exported so Dashboard can own the active tab and mirror it into the URL */
+export type Tab =
   | "momentum"
   | "duels"
   | "economy"
@@ -44,6 +48,21 @@ type Tab =
   | "standings"
   | "compare"
   | "sandbox";
+
+const TAB_IDS: Tab[] = [
+  "momentum",
+  "duels",
+  "economy",
+  "comps",
+  "standings",
+  "compare",
+  "sandbox",
+];
+
+/** narrow a value read out of the query string; unknown ids fall back */
+export function parseTab(v?: string | null): Tab {
+  return TAB_IDS.includes(v as Tab) ? (v as Tab) : "momentum";
+}
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: "momentum", label: "Momentum", icon: "📈" },
@@ -267,14 +286,14 @@ const MomentumChart: React.FC<{ data: MomentumOut }> = ({ data }) => {
 const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
   open,
   onClose,
+  tab,
+  onTabChange,
   scope,
   teams,
   tournament,
   tournaments,
   defaultPair,
 }) => {
-  const [tab, setTab] = useState<Tab>("momentum");
-
   const [momentum, setMomentum] = useState<MomentumOut | null>(null);
   const [opening, setOpening] = useState<OpeningDuelsOut | null>(null);
   const [postPlant, setPostPlant] = useState<PostPlantOut | null>(null);
@@ -309,6 +328,28 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
       setTeamB(defaultPair[1]);
     }
   }, [defaultPair]);
+
+  /**
+   * Standings row -> H2H. Pin the clicked team as side A and jump to the
+   * compare tab; `load` keys off teamA/teamB/tab, so the fetch follows.
+   * pairTouched is set first so the defaultPair effect above cannot overwrite
+   * the pick on the next render.
+   */
+  const gotoH2h = (teamName?: string | null) => {
+    if (!teamName) return;
+    pairTouched.current = true;
+    // keep an opponent the user already chose, otherwise fall back to the
+    // focused match's other team, then to the next team in the table
+    const other =
+      (teamB && teamB !== teamName ? teamB : undefined) ??
+      defaultPair?.find((t) => t !== teamName) ??
+      standings?.rows.find((r) => r.team_name && r.team_name !== teamName)
+        ?.team_name ??
+      "";
+    setTeamA(teamName);
+    setTeamB(other);
+    onTabChange("compare");
+  };
 
   const load = useCallback(async () => {
     if (!open) return;
@@ -744,6 +785,11 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
               <div className="text-xs text-gray-500">No finished series.</div>
             )}
             {standings.rows.length > 0 && (
+              <p className="text-[10px] text-gray-500">
+                Select a team to open its head-to-head.
+              </p>
+            )}
+            {standings.rows.length > 0 && (
               <table className="w-full text-xs">
                 <thead>
                   <tr className="text-gray-500 text-[10px] uppercase">
@@ -764,7 +810,16 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                     return (
                     <tr
                       key={r.team_id}
-                      className={`border-t border-gray-800 ${
+                      onClick={() => gotoH2h(r.team_name)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          gotoH2h(r.team_name);
+                        }
+                      }}
+                      tabIndex={0}
+                      title={`Head-to-head for ${r.team_name || r.team_id}`}
+                      className={`border-t border-gray-800 cursor-pointer hover:bg-gray-800/70 focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-500 ${
                         inMatch
                           ? "text-sky-200 bg-sky-500/10"
                           : "text-gray-300"
@@ -1083,7 +1138,7 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
         {TABS.map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => onTabChange(t.id)}
             className={`px-2 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors ${
               tab === t.id
                 ? "bg-sky-500/90 text-black"

@@ -8,7 +8,10 @@ import AntiStratPanel from "@/components/AntiStratPanel";
 import PlaybookPanel from "@/components/PlaybookPanel";
 import MatchPanel from "@/components/MatchPanel";
 import TopSearch from "@/components/TopSearch";
-import AnalyticsPanel from "@/components/AnalyticsPanel";
+import AnalyticsPanel, {
+  Tab as AnalyticsTab,
+  parseTab,
+} from "@/components/AnalyticsPanel";
 import CareerPanel from "@/components/CareerPanel";
 import ExportMenu from "@/components/ExportMenu";
 import ToastHost, { toast } from "@/components/Toast";
@@ -131,6 +134,8 @@ const Dashboard: React.FC = () => {
 
   // --- feature-batch panels ------------------------------------------------
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  /** active analytics tab - owned here so it can be shared via the URL */
+  const [analyticsTab, setAnalyticsTab] = useState<AnalyticsTab>("momentum");
   const [careerOpen, setCareerOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   /** guards the URL writer until the boot restore has read the query string
@@ -424,6 +429,12 @@ const Dashboard: React.FC = () => {
       if (url.tournament && url.tournament !== "all" && !focused) {
         handleTournamentChange(url.tournament);
       }
+      // a deep-linked tab implies the panel is open - otherwise the param
+      // would be read and then invisible
+      if (url.tab) {
+        setAnalyticsTab(parseTab(url.tab));
+        setAnalyticsOpen(true);
+      }
       setUrlReady(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -443,6 +454,8 @@ const Dashboard: React.FC = () => {
       to: roundRange?.to,
       match: focusedMatch?.match_id,
       tournament,
+      // absent when the panel is closed, so a closed panel never pins a tab
+      tab: analyticsOpen ? analyticsTab : undefined,
     });
     saveFocusId(focusedMatch?.match_id ?? null);
   }, [
@@ -455,6 +468,8 @@ const Dashboard: React.FC = () => {
     roundRange,
     focusedMatch,
     tournament,
+    analyticsOpen,
+    analyticsTab,
   ]);
 
   useEffect(() => {
@@ -857,6 +872,8 @@ const Dashboard: React.FC = () => {
       <AnalyticsPanel
         open={analyticsOpen}
         onClose={() => setAnalyticsOpen(false)}
+        tab={analyticsTab}
+        onTabChange={setAnalyticsTab}
         scope={analyticsScope}
         teams={teams}
         tournament={focusedMatch?.tournament ?? null}

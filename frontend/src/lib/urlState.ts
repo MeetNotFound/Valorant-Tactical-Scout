@@ -19,6 +19,8 @@ export interface UrlState {
   /** focused match id (search-chip match) */
   match?: number;
   tournament?: string;
+  /** open analytics tab, so a link can deep-link to e.g. the economy view */
+  tab?: string;
 }
 
 const FOCUS_KEY = "valscout.focus.v1";
@@ -37,6 +39,7 @@ export function readUrlState(): UrlState {
   out.ability = str("ability");
   out.player = str("player");
   out.tournament = str("tournament");
+  out.tab = str("tab");
   const num = (k: string) => {
     const v = parseInt(p.get(k) || "", 10);
     return Number.isFinite(v) ? v : undefined;
@@ -64,6 +67,9 @@ export function writeUrlState(s: UrlState): void {
   set("to", s.to);
   set("match", s.match);
   set("tournament", s.tournament, "all");
+  // only mirrored while the analytics panel is open - a closed panel's tab is
+  // not part of the view, and "momentum" is the default so it is dropped too
+  set("tab", s.tab, "momentum");
   const qs = p.toString();
   const url = `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`;
   window.history.replaceState(null, "", url);
