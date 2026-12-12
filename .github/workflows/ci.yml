@@ -1,0 +1,62 @@
+name: CI
+
+# The repo had no CI: the frontend was only ever checked with `tsc --noEmit`
+# by hand and the production bundle had never been built. This runs the same
+# two checks a fresh clone needs, plus a backend import smoke test that does
+# not require Postgres (every setting has a default and the engine connects
+# lazily).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  frontend:
+    name: Frontend - type check and production build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Matches frontend/Dockerfile (node:18-alpine)
+          node-version: 18
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Production build
+        run: npx vite build
+
+  backend:
+    name: Backend - import smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # Matches backend/Dockerfile (python:3.11-slim)
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+
+      # Imports every endpoint module and builds the router, so a missing
+      # dependency or a syntax error fails the build instead of the container.
+      - name: Import the API
+        run: PYTHONPATH=backend python -c "from app.main import app; print(len(app.routes), 'routes imported cleanly')"
+
+      - name: Byte-compile ETL scripts
+        run: python -m compileall -q etl
