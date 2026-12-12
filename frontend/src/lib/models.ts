@@ -5,12 +5,16 @@
  */
 
 /**
- * The pack ships 20 agents natively + 3 more (neon, reyna, sage) whose idle
- * clips were pulled from D:\Hackathon\All animations and renamed to the
- * pack's <Agent>_Idle.glb convention. Anything else (deadlock, iso, miks,
- * tejo, veto, waylay, ...) has no GLB anywhere on disk, and requesting it
- * makes the dev server answer with index.html - which GLTFLoader then tries
- * to JSON.parse. Returning "" lets callers skip those agents cleanly.
+ * Every agent in the dataset has Idle + Walk_Forward GLBs on disk now, so
+ * this list is the full roster. It still exists as an allow-list because
+ * agentFolder() must return "" for anything without files: the dev server
+ * answers a missing .glb with index.html, and GLTFLoader then tries to
+ * JSON.parse the HTML. Keep this in sync with public/models/Agents - add an
+ * id here only once its folder and both clips exist, never before.
+ *
+ * Four clips were derived from D:\Hackathon\All animations and renamed to the
+ * pack's <Agent>_<Clip>.glb convention: neon (idle + walk), reyna (idle) and
+ * sage (idle). Everything else came from the model pack.
  */
 const AVAILABLE_AGENTS = new Set([
   "astra",
@@ -19,13 +23,16 @@ const AVAILABLE_AGENTS = new Set([
   "chamber",
   "clove",
   "cypher",
+  "deadlock",
   "fade",
   "gekko",
   "harbor",
+  "iso",
   "jett",
   "kay/o",
   "kayo",
   "killjoy",
+  "miks",
   "neon",
   "omen",
   "phoenix",
@@ -34,8 +41,11 @@ const AVAILABLE_AGENTS = new Set([
   "sage",
   "skye",
   "sova",
+  "tejo",
+  "veto",
   "viper",
   "vyse",
+  "waylay",
   "yoru",
 ]);
 
