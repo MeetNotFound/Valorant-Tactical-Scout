@@ -1,6 +1,13 @@
 import axios from "axios";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+// The base may be a bare hostname: Render exposes RENDER_EXTERNAL_HOSTNAME
+// through a blueprint reference, which cannot prepend a scheme. Assume
+// https for scheme-less values; local compose always passes a full URL.
+const RAW_BASE =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+const API_BASE = /^https?:\/\//.test(RAW_BASE)
+  ? RAW_BASE
+  : `https://${RAW_BASE}`;
 
 export const api = axios.create({
   baseURL: `${API_BASE}/api/v1`,
@@ -84,6 +91,8 @@ export interface Match {
   team1_id?: string;
   team2_id?: string;
   map?: string;
+  /** map names in game order, filled by the list/detail endpoints */
+  maps?: string[];
   total_rounds: number;
   has_ability_supplement: boolean;
   /** series score (maps won), derived from game winners */
@@ -152,6 +161,41 @@ export async function getPlayers(): Promise<PlayerBrief[]> {
   return data;
 }
 
+/** one row of the sortable roster table (bulk stats, see /players/stats) */
+export interface PlayerStat {
+  player_id: string;
+  name?: string | null;
+  team?: string | null;
+  games: number;
+  rounds: number;
+  wins: number;
+  losses: number;
+  win_rate?: number | null;
+  kills: number;
+  deaths: number;
+  assists: number;
+  kd?: number | null;
+  kda?: number | null;
+  /** average damage per round - the honest stand-in for ACS */
+  adr?: number | null;
+  hs_rate?: number | null;
+  multikills: number;
+  top_agent_id?: string | null;
+  top_agent?: string | null;
+  role?: string | null;
+}
+
+export async function getPlayersStats(params?: {
+  limit?: number;
+  sort?: string;
+  team?: string;
+}): Promise<PlayerStat[]> {
+  const { data } = await api.get<PlayerStat[]>("/operator/players/stats", {
+    params,
+  });
+  return data;
+}
+
 export async function getEvidence(matchId?: number): Promise<Evidence> {
   const { data } = await api.get<Evidence>("/evidence", {
     params: matchId != null ? { match_id: matchId } : {},
@@ -194,6 +238,23 @@ export async function getTeams(): Promise<string[]> {
 
 export async function getMaps(): Promise<MapBounds[]> {
   const { data } = await api.get<MapBounds[]>("/maps");
+  return data;
+}
+
+/** how a map plays: series count + attack/defense round split */
+export interface MapStat {
+  map_id: string;
+  name: string;
+  games: number;
+  rounds: number;
+  atk_won: number;
+  def_won: number;
+  atk_win_rate?: number | null;
+  def_win_rate?: number | null;
+}
+
+export async function getMapStats(): Promise<MapStat[]> {
+  const { data } = await api.get<MapStat[]>("/maps/stats");
   return data;
 }
 
@@ -452,6 +513,8 @@ export interface Comp {
 export interface AgentCompOut {
   map_id?: string | null;
   min_games: number;
+  /** team-games with roster data (up to 2 per game) - pick-rate denominator */
+  team_games?: number;
   comps: Comp[];
   agents: {
     agent_id: string;

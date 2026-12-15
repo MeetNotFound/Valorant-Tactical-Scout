@@ -1,0 +1,50 @@
+# Render Blueprint - the whole stack on Render's free tier (no card).
+#
+#   databases:  valorant-scout-db   free Postgres (0.1 CPU / 256 MB RAM, 1 GB
+#                                   storage). Free instances expire ~30 days
+#                                   after creation - re-import the pg_dump
+#                                   when that happens (see DEPLOY notes).
+#   services:   valorant-scout-api  Docker web service (FastAPI + asyncpg).
+#                                   Sleeps after ~15 min idle; first request
+#                                   after that wakes it in ~1 minute.
+#               valorant-scout-web  Static site (Vite build -> dist), always on.
+#
+# The frontend's API URL is wired by *referencing* the API service's public
+# hostname, so no hand-edited URL lives in this file. api.ts treats a
+# scheme-less value as https://.
+
+services:
+  - name: valorant-scout-api
+    type: web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      # Render's private-network URL arrives as plain postgresql://...;
+      # session.py appends the +asyncpg driver suffix automatically.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: valorant-scout-db
+          property: connectionString
+
+  - name: valorant-scout-web
+    type: web
+    runtime: static
+    rootDir: frontend
+    staticPublishPath: ./dist
+    buildCommand: npm ci && npm run build
+    envVars:
+      # Bare hostname from the API service; baked into the bundle at build.
+      - key: VITE_API_BASE_URL
+        fromService:
+          name: valorant-scout-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_HOSTNAME
+
+databases:
+  - name: valorant-scout-db
+    plan: free
+    databaseName: valorant_scout
+    user: scout

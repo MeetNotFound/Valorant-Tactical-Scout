@@ -829,6 +829,7 @@ async def agent_comps(
     baseline = overall[1] / overall[0] if overall[0] else 0.5
 
     out = AgentCompOut(map_id=map_id, min_games=min_games)
+    out.team_games = overall[0]
     out.comps = [
         {
             "agents": list(key),

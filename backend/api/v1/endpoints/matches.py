@@ -59,6 +59,28 @@ async def _series_scores(db: AsyncSession, match_ids: List[int]) -> dict:
     return out
 
 
+async def _match_maps(db: AsyncSession, match_ids: List[int]) -> dict:
+    """map names per match, in game order.
+
+    One query for a whole page of matches - the list rows show the
+    series' maps without a detail fetch per row.
+    """
+    if not match_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(Game.match_id, Map.name)
+            .join(Map, Map.map_id == Game.map_id)
+            .where(Game.match_id.in_(match_ids))
+            .order_by(Game.game_number.asc().nullslast(), Game.game_id.asc())
+        )
+    ).all()
+    out: dict = {}
+    for mid, name in rows:
+        out.setdefault(mid, []).append(name)
+    return out
+
+
 @router.get("/tournaments", response_model=List[TournamentBriefOut])
 async def list_tournaments(db: AsyncSession = Depends(get_db)):
     """Distinct tournaments with match counts - feeds the match browser's
@@ -128,6 +150,7 @@ async def list_matches(
     result = await db.execute(stmt)
     matches = result.scalars().all()
     scores = await _series_scores(db, [m.match_id for m in matches])
+    maps = await _match_maps(db, [m.match_id for m in matches])
     out = []
     for m in matches:
         item = MatchOut.model_validate(m)
@@ -135,6 +158,7 @@ async def list_matches(
         item.team1_score = s1
         item.team2_score = s2
         item.winner_team_id = winner
+        item.maps = maps.get(m.match_id, [])
         out.append(item)
     return out
 
@@ -191,6 +215,7 @@ async def get_match(match_id: int, db: AsyncSession = Depends(get_db)):
 
     scores = await _series_scores(db, [match_id])
     s1, s2, winner = scores.get(match_id, (0, 0, None))
+    maps = await _match_maps(db, [match_id])
 
     return MatchDetailOut(
         match_id=match.match_id,
@@ -205,6 +230,7 @@ async def get_match(match_id: int, db: AsyncSession = Depends(get_db)):
         team1_score=s1,
         team2_score=s2,
         winner_team_id=winner,
+        maps=maps.get(match_id, []),
         games=games,
         players=players,
     )

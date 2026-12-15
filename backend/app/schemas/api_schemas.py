@@ -13,6 +13,9 @@ class MatchOut(BaseModel):
     team1_id: Optional[str] = None
     team2_id: Optional[str] = None
     map: Optional[str] = None
+    # map names in game order, derived from `games` - the match list shows
+    # the series' maps without an N+1 detail fetch per row
+    maps: List[str] = []
     total_rounds: int = 0
     has_ability_supplement: bool = False
     # series score (maps won), derived from `games.winner_team_id`
@@ -78,6 +81,36 @@ class PlayerBriefOut(BaseModel):
     team: Optional[str] = None
 
 
+class PlayerStatOut(BaseModel):
+    """Bulk aggregate stat line - the sortable roster table's row.
+
+    Same math as the per-player career page (W-L from game winners,
+    K/D and ADR from the per-game stat lines) but grouped across every
+    player in one query instead of one request per player.
+    """
+
+    player_id: str
+    name: Optional[str] = None
+    team: Optional[str] = None
+    games: int = 0
+    rounds: int = 0
+    wins: int = 0
+    losses: int = 0
+    win_rate: Optional[float] = None
+    kills: int = 0
+    deaths: int = 0
+    assists: int = 0
+    kd: Optional[float] = None
+    kda: Optional[float] = None
+    # average damage per round (the honest stand-in for ACS)
+    adr: Optional[float] = None
+    hs_rate: Optional[float] = None
+    multikills: int = 0
+    top_agent_id: Optional[str] = None
+    top_agent: Optional[str] = None
+    role: Optional[str] = None
+
+
 class GameBriefOut(BaseModel):
     """One game (map) of a match, with how many rounds were ingested - the
     match focus uses it to pick the map and bound the round slider."""
@@ -121,6 +154,22 @@ class MapBoundsOut(BaseModel):
     name: str
     grid_min: Optional[List[float]] = None
     grid_max: Optional[List[float]] = None
+
+
+class MapStatOut(BaseModel):
+    """How a map plays across the dataset: series count plus the
+    attack/defense round split (the map-pool headline is the attack
+    round win rate - a map's lean)."""
+
+    map_id: str
+    name: str
+    games: int = 0
+    # rounds with a known attacker outcome (the rate denominators)
+    rounds: int = 0
+    atk_won: int = 0
+    def_won: int = 0
+    atk_win_rate: Optional[float] = None
+    def_win_rate: Optional[float] = None
 
 
 class TimelinePlayerOut(BaseModel):
@@ -346,6 +395,9 @@ class AgentCompOut(BaseModel):
     map_id: Optional[str] = None
     min_games: int = 1
     comps: List[CompOut] = []
+    # team-games with roster data (each game contributes up to 2) - the
+    # denominator for turning agents[].games into a pick rate
+    team_games: int = 0
     # per-agent presence + win rate (across the scoped games)
     agents: List[dict] = []  # {agent_id, name, games, wins, win_rate}
     # agent pairings that over/under-perform together

@@ -1,7 +1,7 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, Path, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, and_
+from sqlalchemy import select, func, and_, case
 
 from app.db.session import get_db
 from app.models.sql_models import (
@@ -9,7 +9,9 @@ from app.models.sql_models import (
     Round,
     Game,
     Map,
+    Match,
     Player,
+    PlayerGameStat,
     Agent,
     Roster,
 )
@@ -17,6 +19,7 @@ from app.schemas.api_schemas import (
     OperatorProfileOut,
     OperatorPositionOut,
     PlayerBriefOut,
+    PlayerStatOut,
 )
 
 router = APIRouter()
@@ -43,6 +46,153 @@ async def list_players(
         )
         for r in rows
     ]
+
+
+@router.get("/players/stats", response_model=List[PlayerStatOut])
+async def list_player_stats(
+    db: AsyncSession = Depends(get_db),
+    limit: int = Query(60, ge=1, le=500),
+    sort: str = Query("games", description="games | kd | adr | win_rate"),
+    team: Optional[str] = Query(
+        None, description="only players who played for this team (name match)"
+    ),
+):
+    """Aggregate stat lines for the sortable roster table.
+
+    The bulk twin of `/{player_id}/career`: one grouped query over
+    player_game_stats joined to game winners (W-L) and rounds (ADR),
+    plus each player's most-played character for the role/agent columns.
+    `team` resolves a display name ("Cloud9") to the team ids found on
+    the match sheet, so a roster view can scope itself to one side.
+    """
+    team_ids = None
+    if team:
+        like = f"%{team}%"
+        id_rows = await db.execute(
+            select(Match.team1_id)
+            .where(Match.team1_name.ilike(like))
+            .union(select(Match.team2_id).where(Match.team2_name.ilike(like)))
+        )
+        team_ids = [r[0] for r in id_rows.all() if r[0]]
+        if not team_ids:
+            return []
+
+    rounds_per_game = (
+        select(Round.game_id, func.count().label("rounds"))
+        .group_by(Round.game_id)
+        .subquery()
+    )
+
+    # most-played character per player (row_number over grouped counts)
+    ranked_chars = (
+        select(
+            Roster.player_id,
+            Roster.character_id,
+            func.row_number().over(
+                partition_by=Roster.player_id, order_by=func.count().desc()
+            ).label("rn"),
+        )
+        .where(Roster.character_id.isnot(None))
+        .group_by(Roster.player_id, Roster.character_id)
+        .subquery()
+    )
+    top_char = (
+        select(
+            ranked_chars.c.player_id,
+            ranked_chars.c.character_id.label("agent_id"),
+        )
+        .where(ranked_chars.c.rn == 1)
+        .subquery()
+    )
+
+    stmt = (
+        select(
+            PlayerGameStat.player_id,
+            Player.name,
+            Player.latest_team_name.label("team"),
+            func.count().label("games"),
+            func.coalesce(
+                func.sum(
+                    case((Game.winner_team_id == PlayerGameStat.team_id, 1), else_=0)
+                ),
+                0,
+            ).label("wins"),
+            func.sum(case((Game.winner_team_id.isnot(None), 1), else_=0)).label(
+                "decided"
+            ),
+            func.coalesce(func.sum(PlayerGameStat.kills), 0).label("kills"),
+            func.coalesce(func.sum(PlayerGameStat.deaths), 0).label("deaths"),
+            func.coalesce(func.sum(PlayerGameStat.assists), 0).label("assists"),
+            func.coalesce(func.sum(PlayerGameStat.headshots), 0).label("headshots"),
+            func.coalesce(func.sum(PlayerGameStat.damage_dealt), 0).label("damage"),
+            func.coalesce(func.sum(PlayerGameStat.multikills), 0).label("multikills"),
+            func.coalesce(func.sum(rounds_per_game.c.rounds), 0).label("rounds"),
+            top_char.c.agent_id,
+            Agent.name.label("agent_name"),
+            Agent.class_type.label("role"),
+        )
+        .select_from(PlayerGameStat)
+        .join(Game, Game.game_id == PlayerGameStat.game_id)
+        .outerjoin(rounds_per_game, rounds_per_game.c.game_id == PlayerGameStat.game_id)
+        .outerjoin(Player, Player.player_id == PlayerGameStat.player_id)
+        .outerjoin(top_char, top_char.c.player_id == PlayerGameStat.player_id)
+        .outerjoin(Agent, Agent.agent_id == top_char.c.agent_id)
+        .group_by(
+            PlayerGameStat.player_id,
+            Player.name,
+            Player.latest_team_name,
+            top_char.c.agent_id,
+            Agent.name,
+            Agent.class_type,
+        )
+    )
+    if team_ids is not None:
+        stmt = stmt.where(PlayerGameStat.team_id.in_(team_ids))
+
+    rows = (await db.execute(stmt)).all()
+    out: List[PlayerStatOut] = []
+    for r in rows:
+        games = int(r.games or 0)
+        decided = int(r.decided or 0)
+        wins = int(r.wins or 0)
+        kills = int(r.kills or 0)
+        deaths = int(r.deaths or 0)
+        assists = int(r.assists or 0)
+        rounds = int(r.rounds or 0)
+        out.append(
+            PlayerStatOut(
+                player_id=r.player_id,
+                name=r.name,
+                team=r.team,
+                games=games,
+                rounds=rounds,
+                wins=wins,
+                losses=max(decided - wins, 0),
+                win_rate=round(wins / decided, 3) if decided else None,
+                kills=kills,
+                deaths=deaths,
+                assists=assists,
+                kd=round(kills / deaths, 2) if deaths else None,
+                kda=round((kills + assists) / deaths, 2) if deaths else None,
+                adr=round(int(r.damage or 0) / rounds, 1) if rounds else None,
+                hs_rate=round(int(r.headshots or 0) / kills, 3) if kills else None,
+                multikills=int(r.multikills or 0),
+                top_agent_id=r.agent_id,
+                top_agent=r.agent_name,
+                role=r.role,
+            )
+        )
+
+    sort_keys = {
+        "games": lambda p: p.games,
+        "kd": lambda p: p.kd,
+        "adr": lambda p: p.adr,
+        "win_rate": lambda p: p.win_rate,
+    }
+    key = sort_keys.get(sort, sort_keys["games"])
+    # descending, with unknown values last
+    out.sort(key=lambda p: (key(p) is None, -(key(p) or 0)))
+    return out[:limit]
 
 
 @router.get("/{player_id}", response_model=OperatorProfileOut)

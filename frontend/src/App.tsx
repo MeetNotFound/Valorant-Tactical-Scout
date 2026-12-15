@@ -1,10 +1,8 @@
 import React from "react";
-import Dashboard from "@/pages/Dashboard";
+import Shell from "@/design/Shell";
 
 function App() {
-  return (
-    <Dashboard />
-  );
+  return <Shell />;
 }
 
 export default App;
