@@ -18,6 +18,7 @@ services:
     type: web
     runtime: docker
     plan: free
+    region: oregon # same region as the DB -> private network path
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /health
@@ -32,6 +33,7 @@ services:
   - name: valorant-scout-web
     type: web
     runtime: static
+    region: oregon
     rootDir: frontend
     staticPublishPath: ./dist
     buildCommand: npm ci && npm run build
@@ -46,5 +48,6 @@ services:
 databases:
   - name: valorant-scout-db
     plan: free
+    region: oregon
     databaseName: valorant_scout
     user: scout
