@@ -33,7 +33,8 @@ services:
   - name: valorant-scout-web
     type: web
     runtime: static
-    region: oregon
+    # no region: static sites don't join the DB's private network, and the
+    # blueprint schema doesn't accept the field for them
     rootDir: frontend
     staticPublishPath: ./dist
     buildCommand: npm ci && npm run build
@@ -49,5 +50,8 @@ databases:
   - name: valorant-scout-db
     plan: free
     region: oregon
+    # matches the local PostGIS image and the pg_dump used for the initial
+    # import, so the restore is version-identical (can't change later)
+    postgresMajorVersion: "15"
     databaseName: valorant_scout
     user: scout

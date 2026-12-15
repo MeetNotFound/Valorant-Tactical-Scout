@@ -11,6 +11,17 @@ from api.v1.api import api_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Render's Postgres starts with no extensions; the geometry columns need
+    # postgis before create_all runs. Own transaction: if this fails (fresh
+    # database where the dashboard psql step hasn't run yet), the failure must
+    # not poison the schema transaction below - that error stays explicit.
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
+    except Exception as exc:  # noqa: BLE001 - startup must stay diagnosable
+        print(f"[startup] postgis not installable yet ({exc}); retry after "
+              "running CREATE EXTENSION postgis via the database's psql")
+
     # Create all database tables on startup (idempotent)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
