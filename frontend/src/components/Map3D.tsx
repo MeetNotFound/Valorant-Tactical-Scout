@@ -105,8 +105,8 @@ interface TimelinePlayerLite {
 }
 
 const TEAM_COLORS: Record<string, string> = {
-  attacker: "#ff6a4d",
-  defender: "#4da3ff",
+  attacker: "#FB7185",
+  defender: "#38BDF8",
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -358,7 +358,7 @@ const Map3D: React.FC<Map3DProps> = ({
     // data (aim vectors sampled from ability supplements - the raw feed has
     // no per-frame view). Geometry is grown on demand as rosters change.
     const aimRayMat = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
+      color: 0xf59e0b,
       transparent: true,
       opacity: 0.75,
       depthWrite: false,

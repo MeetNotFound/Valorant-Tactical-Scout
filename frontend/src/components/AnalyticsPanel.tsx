@@ -169,7 +169,7 @@ const MomentumChart: React.FC<{ data: MomentumOut }> = ({ data }) => {
         data.team1_id != null && p.winner_team_id === data.team1_id;
       const side = data.team1_id == null ? p.win_type : null;
       const color = data.team1_id != null
-        ? won1 ? "#3b82f6" : "#f43f5e"
+        ? won1 ? "#38BDF8" : "#FB7185"
         : side === "bombDefused" || side === "bombExploded"
           ? "#f59e0b"
           : "#64748b";
@@ -202,7 +202,7 @@ const MomentumChart: React.FC<{ data: MomentumOut }> = ({ data }) => {
             x2={W - padR}
             y1={yWins(maxWins * g)}
             y2={yWins(maxWins * g)}
-            stroke="#374151"
+            stroke="#343447"
             strokeDasharray="3 4"
             strokeWidth={0.7}
           />
@@ -230,13 +230,13 @@ const MomentumChart: React.FC<{ data: MomentumOut }> = ({ data }) => {
         <path
           d={line((p) => p.team1_wins, yWins)}
           fill="none"
-          stroke="#3b82f6"
+          stroke="#38BDF8"
           strokeWidth={2}
         />
         <path
           d={line((p) => p.team2_wins, yWins)}
           fill="none"
-          stroke="#f43f5e"
+          stroke="#FB7185"
           strokeWidth={2}
         />
         {/* last-point dots */}
@@ -244,22 +244,22 @@ const MomentumChart: React.FC<{ data: MomentumOut }> = ({ data }) => {
           cx={x(n - 1)}
           cy={yWins(pts[n - 1].team1_wins)}
           r={3}
-          fill="#3b82f6"
+          fill="#38BDF8"
         />
         <circle
           cx={x(n - 1)}
           cy={yWins(pts[n - 1].team2_wins)}
           r={3}
-          fill="#f43f5e"
+          fill="#FB7185"
         />
         {ticks}
-        <text x={padL} y={H - 4} fill="#6b7280" fontSize={8}>
+        <text x={padL} y={H - 4} fill="#9292A8" fontSize={8}>
           round 1
         </text>
         <text
           x={W - padR}
           y={H - 4}
-          fill="#6b7280"
+          fill="#9292A8"
           fontSize={8}
           textAnchor="end"
         >
@@ -1051,7 +1051,7 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                         cy="50"
                         r="42"
                         fill="none"
-                        stroke="#1f2937"
+                        stroke="#343447"
                         strokeWidth="10"
                       />
                       <circle
@@ -1061,10 +1061,10 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                         fill="none"
                         stroke={
                           (sandbox.win_rate ?? 0) >= 0.5
-                            ? "#10b981"
+                            ? "#22C55E"
                             : (sandbox.win_rate ?? 0) >= 0.4
                               ? "#f59e0b"
-                              : "#f43f5e"
+                              : "#EF4444"
                         }
                         strokeWidth="10"
                         strokeLinecap="round"

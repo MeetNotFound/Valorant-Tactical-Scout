@@ -11,7 +11,7 @@ interface AimRayProps {
 const AimRay: React.FC<AimRayProps> = ({
   origin,
   direction,
-  color = "#00ff00",
+  color = "#A855F7",
   length = 100,
 }) => {
   const rayRef = useRef<THREE.Line | null>(null);
