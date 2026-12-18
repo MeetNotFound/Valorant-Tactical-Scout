@@ -151,6 +151,8 @@ export function opponentOf(m: {
 
 export interface ShellData {
   loading: boolean;
+  /** true once the first fetch settled — reloads keep the current view on screen */
+  loaded: boolean;
   error: string | null;
   evidence: Evidence | null;
   /** latest 60 series overall - the match browser */
@@ -172,6 +174,7 @@ export interface ShellData {
 
 const EMPTY: Omit<ShellData, "reload"> = {
   loading: true,
+  loaded: false,
   error: null,
   evidence: null,
   recentAll: [],
@@ -231,6 +234,7 @@ export function useShellData(): ShellData {
       const mapStatsVal = fulfilled(mapStats, []);
       setState({
         loading: false,
+        loaded: true,
         error,
         evidence: fulfilled(evidence, null),
         recentAll: fulfilled(all, []),

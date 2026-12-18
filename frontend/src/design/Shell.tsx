@@ -322,7 +322,7 @@ const Shell: React.FC = () => {
                   Retry
                 </button>
               </div>
-            ) : data.loading && view !== "workspace" ? (
+            ) : data.loading && !data.loaded && view !== "workspace" ? (
               <div className="empty-note" style={{ padding: "48px 16px" }}>
                 <strong>Loading dataset…</strong>
                 <span>Fetching matches, maps and rosters from the API.</span>
