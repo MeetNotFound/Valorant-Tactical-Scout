@@ -281,11 +281,12 @@ const OverviewView: React.FC<ViewProps> = ({ data, query, onOpen, goto }) => {
                       .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
                       .join(" L")} L620,184 Z`}
                   />
-                  <polyline
+                  <path
                     className="chart-line"
-                    points={chartPts
+                    pathLength={1000}
+                    d={`M${chartPts
                       .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
-                      .join(" ")}
+                      .join(" L")}`}
                   />
                   <g className="chart-dots">
                     {chartPts.map((p, i) => (

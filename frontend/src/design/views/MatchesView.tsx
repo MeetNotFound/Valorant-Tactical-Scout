@@ -36,7 +36,7 @@ const MatchesView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
     <section className="view" data-view="matches" aria-label="Match history">
       <div className="view-head">
         <div>
-          <h2>Match history</h2>
+          <h2>Series results</h2>
           <p className="muted">Every series this stage, with map-level detail.</p>
         </div>
         <div className="seg" role="group" aria-label="Filter matches">

@@ -16,7 +16,7 @@ const MapsView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
     <section className="view" data-view="maps" aria-label="Map pool">
       <div className="view-head">
         <div>
-          <h2>Map pool</h2>
+          <h2>Side splits by map</h2>
           <p className="muted">
             Attack/defense round splits across the whole dataset.
           </p>

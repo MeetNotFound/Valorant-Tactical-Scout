@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useShellData } from "./data";
 import DetailDialog, { DialogRequest } from "./DetailDialog";
 import OverviewView from "./views/OverviewView";
@@ -118,6 +124,8 @@ const Shell: React.FC = () => {
   const [syncedAt, setSyncedAt] = useState<Date | null>(null);
   const toastTimer = useRef<number | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -166,11 +174,80 @@ const Shell: React.FC = () => {
         e.preventDefault();
         searchRef.current?.focus();
         searchRef.current?.select();
+        setSearchOpen(true);
       }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
+
+  // close the search popover on outside click or Escape
+  useEffect(() => {
+    if (!searchOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!searchWrapRef.current?.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSearchOpen(false);
+        searchRef.current?.blur();
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [searchOpen]);
+
+  /** global results across players, matches and maps — feeds the popover */
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return null;
+    const players = data.playersAll
+      .filter((p) =>
+        `${p.name || ""} ${p.team || ""} ${p.player_id}`
+          .toLowerCase()
+          .includes(q)
+      )
+      .slice(0, 6);
+    const matches = data.recentAll
+      .filter((m) =>
+        `${m.team1_name || ""} ${m.team2_name || ""} ${m.tournament || ""} ${
+          m.stage || ""
+        }`
+          .toLowerCase()
+          .includes(q)
+      )
+      .slice(0, 6);
+    const maps = data.mapStats
+      .filter((m) => `${m.name} ${m.map_id}`.toLowerCase().includes(q))
+      .slice(0, 4);
+    return { players, matches, maps };
+  }, [query, data.playersAll, data.recentAll, data.mapStats]);
+
+  const pickResult = useCallback(
+    (r: { kind: "player" | "match" | "map"; value: unknown }) => {
+      setSearchOpen(false);
+      searchRef.current?.blur();
+      if (r.kind === "player") {
+        const p = r.value as {
+          player_id: string;
+          name?: string | null;
+        };
+        setDialog({ kind: "player", playerId: p.player_id, name: p.name });
+      } else if (r.kind === "match") {
+        const m = r.value as { match_id: number };
+        setDialog({ kind: "match", matchId: m.match_id });
+      } else {
+        setDialog({ kind: "map", stat: r.value as never });
+      }
+    },
+    []
+  );
 
   useEffect(
     () => () => {
@@ -257,34 +334,150 @@ const Shell: React.FC = () => {
               <h1 className="page-title">{meta.title}</h1>
             </div>
             <div className="topbar-tools">
-              <label className="search">
-                <svg
-                  className="od-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="m20 20-3.5-3.5" />
-                </svg>
-                <input
-                  ref={searchRef}
-                  id="searchInput"
-                  type="search"
-                  placeholder="Search players, maps, matches"
-                  aria-label="Search players, maps, and matches"
-                  autoComplete="off"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                <kbd className="kbd" aria-hidden="true">
-                  ⌘K
-                </kbd>
-              </label>
+              <div className="search-wrap" ref={searchWrapRef}>
+                <label className="search">
+                  <svg
+                    className="od-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                  </svg>
+                  <input
+                    ref={searchRef}
+                    id="searchInput"
+                    type="search"
+                    placeholder="Search players, maps, matches"
+                    aria-label="Search players, maps, and matches"
+                    aria-expanded={searchOpen && !!results}
+                    aria-controls="searchResults"
+                    autoComplete="off"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value);
+                      setSearchOpen(true);
+                    }}
+                    onFocus={() => setSearchOpen(true)}
+                  />
+                  <kbd className="kbd" aria-hidden="true">
+                    ⌘K
+                  </kbd>
+                </label>
+
+                {searchOpen && results && (
+                  <div
+                    className="search-pop"
+                    id="searchResults"
+                    role="listbox"
+                    aria-label="Search results"
+                  >
+                    {results.players.length > 0 && (
+                      <>
+                        <div className="sr-group">Players</div>
+                        {results.players.map((p) => (
+                          <button
+                            key={`p-${p.player_id}`}
+                            type="button"
+                            className="sr-item"
+                            role="option"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() =>
+                              pickResult({
+                                kind: "player",
+                                value: p,
+                              })
+                            }
+                          >
+                            <span className="sr-kind">Player</span>
+                            <span className="sr-main">
+                              <strong>{p.name || p.player_id}</strong>
+                              <span>
+                                {p.team || "—"}
+                                {p.top_agent
+                                  ? ` · ${p.top_agent}`
+                                  : ""}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </>
+                    )}
+
+                    {results.matches.length > 0 && (
+                      <>
+                        <div className="sr-group">Matches</div>
+                        {results.matches.map((m) => (
+                          <button
+                            key={`m-${m.match_id}`}
+                            type="button"
+                            className="sr-item"
+                            role="option"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() =>
+                              pickResult({ kind: "match", value: m })
+                            }
+                          >
+                            <span className="sr-kind match">Match</span>
+                            <span className="sr-main">
+                              <strong>
+                                {m.team1_name || "TBD"} vs{" "}
+                                {m.team2_name || "TBD"}
+                              </strong>
+                              <span>
+                                {m.tournament || "—"}
+                                {m.stage ? ` · ${m.stage}` : ""}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </>
+                    )}
+
+                    {results.maps.length > 0 && (
+                      <>
+                        <div className="sr-group">Maps</div>
+                        {results.maps.map((m) => (
+                          <button
+                            key={`map-${m.map_id}`}
+                            type="button"
+                            className="sr-item"
+                            role="option"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() =>
+                              pickResult({ kind: "map", value: m })
+                            }
+                          >
+                            <span className="sr-kind map">Map</span>
+                            <span className="sr-main">
+                              <strong>{m.name}</strong>
+                              <span>
+                                {m.games} maps ·{" "}
+                                {m.atk_win_rate != null
+                                  ? `${Math.round(m.atk_win_rate * 100)}% ATK`
+                                  : "—"}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </>
+                    )}
+
+                    {results.players.length === 0 &&
+                      results.matches.length === 0 &&
+                      results.maps.length === 0 && (
+                        <div className="sr-empty">
+                          Nothing matches “{query.trim()}”
+                        </div>
+                      )}
+                  </div>
+                )}
+              </div>
               <button
                 className="btn btn-ghost"
                 id="syncBtn"
@@ -328,7 +521,12 @@ const Shell: React.FC = () => {
                 <span>Fetching matches, maps and rosters from the API.</span>
               </div>
             ) : (
-              <>
+              <div
+                className={
+                  "view-stage" + (view === "workspace" ? " is-static" : "")
+                }
+                key={view}
+              >
                 {view === "overview" && <OverviewView {...viewProps} />}
                 {view === "maps" && <MapsView {...viewProps} />}
                 {view === "players" && <PlayersView {...viewProps} />}
@@ -347,7 +545,7 @@ const Shell: React.FC = () => {
                     <span>Cloud9 × JetBrains Hackathon 2026</span>
                   </footer>
                 )}
-              </>
+              </div>
             )}
           </main>
         </div>
