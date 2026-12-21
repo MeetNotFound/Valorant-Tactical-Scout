@@ -28,6 +28,24 @@ const VIEW_META: Record<ShellView, { title: string; crumb: string }> = {
   workspace: { title: "3D Workspace", crumb: "Workspace" },
 };
 
+/* D10-style welcome: split text so each glyph joins the line in sequence.
+   Spaces stay plain text nodes so textContent is byte-identical. */
+function letters(text: string, base: number, step: number): React.ReactNode[] {
+  return Array.from(text).map((ch, i) =>
+    ch === " " ? (
+      ` `
+    ) : (
+      <span
+        key={i}
+        className="ltr"
+        style={{ animationDelay: `${base + i * step}ms` }}
+      >
+        {ch}
+      </span>
+    ),
+  );
+}
+
 const NAV: { view: ShellView; label: string; icon: React.ReactNode }[] = [
   {
     view: "overview",
@@ -256,6 +274,41 @@ const Shell: React.FC = () => {
     []
   );
 
+  /* D10 scroll choreography: reveal blocks on entry, and let the chart's
+     line/dots fly only once the graph is actually scrolled into view. */
+  useEffect(() => {
+    const reveals = Array.from(document.querySelectorAll(".rv"));
+    const charts = Array.from(document.querySelectorAll(".chart-card"));
+    if (!reveals.length && !charts.length) return;
+    const settle = () => {
+      reveals.concat(charts).forEach((el) => el.classList.add("in"));
+    };
+    if (
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      typeof IntersectionObserver === "undefined"
+    ) {
+      settle();
+      return;
+    }
+    const watch = (els: Element[], threshold: number) => {
+      const io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((e) => {
+            if (e.isIntersecting) {
+              e.target.classList.add("in");
+              io.unobserve(e.target);
+            }
+          });
+        },
+        { threshold },
+      );
+      els.forEach((el) => io.observe(el));
+      return io;
+    };
+    const ios = [watch(reveals, 0), watch(charts, 0.4)];
+    return () => ios.forEach((io) => io.disconnect());
+  }, [view, data.loading, data.loaded]);
+
   const meta = VIEW_META[view];
   const viewProps = {
     data,
@@ -269,17 +322,9 @@ const Shell: React.FC = () => {
     <>
       <div className="app od-root">
         <aside className="rail">
-          <div className="brand">
-            <span className="brand-mark" aria-hidden="true">
-              C9
-            </span>
-            <span className="brand-text">
-              <strong>Tactical Scout</strong>
-              <span>Cloud9 · Analyst</span>
-            </span>
-          </div>
+          <div className="rail-title">Contents</div>
           <nav className="nav" aria-label="Primary">
-            {NAV.map((item) => (
+            {NAV.map((item, i) => (
               <button
                 key={item.view}
                 className={
@@ -288,19 +333,8 @@ const Shell: React.FC = () => {
                 type="button"
                 aria-current={view === item.view ? "page" : undefined}
                 onClick={() => goto(item.view)}
+                data-num={String(i + 1).padStart(2, "0")}
               >
-                <svg
-                  className="od-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  {item.icon}
-                </svg>
                 <span>{item.label}</span>
               </button>
             ))}
@@ -326,14 +360,22 @@ const Shell: React.FC = () => {
         </aside>
 
         <div className="shell">
-          <header className="topbar">
-            <div className="topbar-lead">
-              <p className="eyebrow">
-                Scouting / <span>{meta.crumb}</span>
-              </p>
-              <h1 className="page-title">{meta.title}</h1>
+          <header className="topbar masthead">
+            <div className="wordmark">
+              {letters("VALORANT ", 60, 26)}
+              <span className="wm-sep ltr" style={{ animationDelay: "268ms" }}>
+                /
+              </span>
+              {letters(" TACTICAL SCOUT", 268, 26)}
             </div>
-            <div className="topbar-tools">
+            <div className="edition">
+              Cloud9 × JetBrains Hackathon 2026 · GRID match dataset
+            </div>
+            <div className="mast-tools">
+              <span className="live">
+                <i aria-hidden="true" />
+                Live
+              </span>
               <div className="search-wrap" ref={searchWrapRef}>
                 <label className="search">
                   <svg
@@ -507,6 +549,22 @@ const Shell: React.FC = () => {
           </header>
 
           <main className="content">
+            <div className="page-head">
+              <div className="eyebrow">
+                Scouting / <span>{meta.crumb}</span>
+              </div>
+              <h1 className="page-title" key={meta.title}>
+                {letters(meta.title, 150, 34)}
+              </h1>
+              <p>
+                Live scout on the ingested GRID match dataset — every figure
+                below is computed from{" "}
+                <span className="num">
+                  {data.evidence ? data.evidence.total_matches_analyzed : "—"}
+                </span>{" "}
+                analysed matches.
+              </p>
+            </div>
             {data.error ? (
               <div className="empty-note" style={{ padding: "48px 16px" }}>
                 <strong>API unreachable</strong>

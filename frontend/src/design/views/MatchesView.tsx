@@ -34,7 +34,7 @@ const MatchesView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
 
   return (
     <section className="view" data-view="matches" aria-label="Match history">
-      <div className="view-head">
+      <div className="view-head rv">
         <div>
           <h2>Series results</h2>
           <p className="muted">Every series this stage, with map-level detail.</p>
@@ -59,7 +59,7 @@ const MatchesView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
           ))}
         </div>
       </div>
-      <div className="match-stack">
+      <div className="match-stack rv">
         {rows.map((m) => {
           const t1won = String(m.winner_team_id) === String(m.team1_id);
           const decided = m.winner_team_id != null;

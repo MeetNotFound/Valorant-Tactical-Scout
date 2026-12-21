@@ -14,7 +14,7 @@ const MapsView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
 
   return (
     <section className="view" data-view="maps" aria-label="Map pool">
-      <div className="view-head">
+      <div className="view-head rv">
         <div>
           <h2>Side splits by map</h2>
           <p className="muted">
@@ -25,7 +25,7 @@ const MapsView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
           {rows.length} maps · {played} played
         </span>
       </div>
-      <div className="map-grid">
+      <div className="map-grid rv">
         {rows.map((m) => {
           const atk = m.atk_win_rate ?? 0;
           const def = m.def_win_rate ?? 0;

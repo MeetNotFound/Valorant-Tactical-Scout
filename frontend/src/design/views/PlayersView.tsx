@@ -42,7 +42,7 @@ const PlayersView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
 
   return (
     <section className="view" data-view="players" aria-label="Roster performance">
-      <div className="view-head">
+      <div className="view-head rv">
         <div>
           <h2>Roster performance</h2>
           <p className="muted">
@@ -73,7 +73,7 @@ const PlayersView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
           <span>K/D</span>
           <span className="hide-sm">ADR</span>
         </div>
-        <div className="player-rows">
+        <div className="player-rows rv">
           {rows.map((p, i) => (
             <button
               className="player-row"
