@@ -26,6 +26,8 @@ interface FilterBarProps {
   /** analytics hub: momentum, duels, economy, comps, standings, H2H, sandbox */
   analyticsOpen?: boolean;
   onAnalyticsToggle?: () => void;
+  modelOpen?: boolean;
+  onModelToggle?: () => void;
   /** player career page (enabled once a player is picked) */
   careerOpen?: boolean;
   onCareerToggle?: () => void;
@@ -74,6 +76,8 @@ const FilterBar: React.FC<FilterBarProps> = ({
   onMatchesToggle,
   analyticsOpen,
   onAnalyticsToggle,
+  modelOpen,
+  onModelToggle,
   careerOpen,
   onCareerToggle,
   exportSlot,
@@ -207,6 +211,13 @@ const FilterBar: React.FC<FilterBarProps> = ({
         title="Analytics hub: round momentum, opening duels & post-plants, economy, agent comps, standings, head-to-head, what-would-I-do sandbox"
       >
         📊 Analytics
+      </button>
+      <button
+        onClick={onModelToggle}
+        className={toolCls(!!modelOpen, "bg-sky-500/90 border-sky-400 text-black")}
+        title="Round win-probability model: what moved this round's prediction and what would have changed it (counterfactuals)"
+      >
+        ⬡ Model
       </button>
       <button
         onClick={onCareerToggle}

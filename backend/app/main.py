@@ -50,6 +50,15 @@ async def lifespan(app: FastAPI):
             "CREATE INDEX IF NOT EXISTS idx_operator_tendencies_round "
             "ON operator_tendencies (round_id)"
         ))
+    # Train the round win-probability model in the background - never in the
+    # request path, so page load stays fast and /ml/* answers ready:false
+    # until the first fit lands.
+    try:
+        from app.ml import model as ml_model
+
+        ml_model.start_training()
+    except Exception as exc:  # noqa: BLE001 - ML must not block startup
+        print(f"[startup] ML training not started: {exc}")
     yield
 
 

@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { Match } from "@/lib/api";
+import React, { useEffect, useMemo, useState } from "react";
+import { getMLInsights, Match, MLInsights } from "@/lib/api";
 import {
   agentRole,
   c9Result,
@@ -36,6 +36,23 @@ const OverviewView: React.FC<ViewProps> = ({ data, query, onOpen, goto }) => {
   const q = query.trim().toLowerCase();
   const { evidence, c9, recentAll, mapStats, comps, notes, standings, playersAll, playersC9, totalGames } =
     data;
+
+  // Model readout: one request per mount, computed server-side from
+  // round_stats so the figures always describe the current archive.
+  const [mlInsights, setMlInsights] = useState<MLInsights | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getMLInsights("Cloud9")
+      .then((ins) => {
+        if (!cancelled) setMlInsights(ins);
+      })
+      .catch(() => {
+        if (!cancelled) setMlInsights(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const latest: Match | undefined = c9[0] ?? recentAll[0];
   const opp = latest ? opponentOf(latest) : null;
@@ -536,6 +553,47 @@ const OverviewView: React.FC<ViewProps> = ({ data, query, onOpen, goto }) => {
               </div>
             )}
           </div>
+        </article>
+
+        {/* round win-probability model - server-computed, regenerates as
+            soon as new rounds land in the archive */}
+        <article className="card model-band">
+          <div className="card-head">
+            <h3>Model read</h3>
+            <span className="tag accent">
+              {mlInsights
+                ? `logistic regression · ${
+                    mlInsights.model?.auc != null
+                      ? `AUC ${mlInsights.model.auc.toFixed(3)}`
+                      : "…"
+                  }`
+                : "reading rounds…"}
+            </span>
+          </div>
+          {mlInsights?.facts?.length ? (
+            <div className="model-facts">
+              {mlInsights.facts.map((f) => (
+                <div className="model-fact" key={f.key}>
+                  <span className="model-fact-label">{f.label}</span>
+                  <strong className="model-fact-value">{f.value}</strong>
+                  <span className="muted">{f.detail}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">
+              {mlInsights
+                ? "The model is still fitting the round archive — figures appear as soon as the first pass lands."
+                : "Reading the round archive…"}
+            </p>
+          )}
+          <p className="muted model-foot">
+            Recomputed from{" "}
+            {mlInsights?.rounds ? mlInsights.rounds.toLocaleString() : "—"}{" "}
+            Cloud9 rounds whenever new data arrives. In the workspace, the{" "}
+            <strong>⬡ Model</strong> panel reads this same model one round at a
+            time.
+          </p>
         </article>
       </div>
     </section>

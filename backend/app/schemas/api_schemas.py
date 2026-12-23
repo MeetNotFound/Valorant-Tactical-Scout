@@ -473,3 +473,113 @@ class SandboxOutcomeOut(BaseModel):
     # supporting context
     side_win_rate: Optional[float] = None
     note: Optional[str] = None
+
+
+# --- ML: round win-probability model -------------------------------------- #
+
+
+class ModelStatusOut(BaseModel):
+    """Model card: readiness + holdout metrics + training freshness."""
+
+    ready: bool
+    retraining: bool = False
+    reason: Optional[str] = None
+    n_samples: Optional[int] = None
+    auc: Optional[float] = None
+    accuracy: Optional[float] = None
+    trained_at: Optional[str] = None
+    fingerprint: Optional[str] = None
+
+
+class ContributionOut(BaseModel):
+    """One feature's push on the round's win probability (percentage points)."""
+
+    key: str
+    label: str
+    value: float
+    pp: float
+
+
+class CounterfactualOut(BaseModel):
+    """Predicted probability if exactly one thing had gone differently."""
+
+    key: str
+    label: str
+    p: float
+    delta_pp: float
+
+
+class RoundMLOut(BaseModel):
+    """Baseline prediction + contributions + counterfactuals for one round."""
+
+    ready: bool
+    reason: Optional[str] = None
+    game_id: str
+    round_number: int
+    map_id: Optional[str] = None
+    attacker_team_id: Optional[str] = None
+    defender_team_id: Optional[str] = None
+    winner_team_id: Optional[str] = None
+    p_attacker: Optional[float] = None
+    p_defender: Optional[float] = None
+    contributions: List[ContributionOut] = []
+    counterfactuals: List[CounterfactualOut] = []
+    n_samples: Optional[int] = None
+    auc: Optional[float] = None
+
+
+class RibbonPoint(BaseModel):
+    t: float
+    p: float
+
+
+class GameRoundPoint(BaseModel):
+    """One round of the match through the model's eyes."""
+
+    round: int
+    p: float
+    predicted_attacker: bool
+    attacker_won: Optional[bool] = None
+
+
+class GameMLOut(BaseModel):
+    """Baseline curve across a whole match (powers the scrubber ribbon)."""
+
+    ready: bool
+    reason: Optional[str] = None
+    game_id: str
+    map_id: Optional[str] = None
+    points: List[GameRoundPoint] = []
+    n_samples: Optional[int] = None
+    auc: Optional[float] = None
+
+
+class RibbonOut(BaseModel):
+    """P(attacker wins) sampled across the round as events unfold."""
+
+    ready: bool
+    reason: Optional[str] = None
+    game_id: str
+    round_number: int
+    duration_s: float = 0.0
+    points: List[RibbonPoint] = []
+    fb_t: Optional[float] = None
+    plant_t: Optional[float] = None
+    baseline_p: Optional[float] = None
+
+
+class MLFact(BaseModel):
+    key: str
+    label: str
+    value: str
+    detail: str
+
+
+class InsightsOut(BaseModel):
+    """Server-computed team readout - regenerates whenever data changes."""
+
+    ready: bool
+    team: str
+    rounds: int = 0
+    facts: List[MLFact] = []
+    model: Optional[ModelStatusOut] = None

@@ -13,6 +13,7 @@ import AnalyticsPanel, {
   parseTab,
 } from "@/components/AnalyticsPanel";
 import CareerPanel from "@/components/CareerPanel";
+import MLPanel from "@/components/MLPanel";
 import ExportMenu from "@/components/ExportMenu";
 import ToastHost, { toast } from "@/components/Toast";
 import {
@@ -27,10 +28,14 @@ import {
   getMatch,
   getTournaments,
   getTeams,
+  getMLGame,
+  getMLRibbon,
   AntiStratOut,
+  GameML,
   HeatmapPoint,
   Match,
   MatchDetail,
+  MLRibbon,
   PlayerBrief,
   PlaybookState,
   RoundTimeline,
@@ -138,6 +143,13 @@ const Dashboard: React.FC = () => {
   const [analyticsTab, setAnalyticsTab] = useState<AnalyticsTab>("momentum");
   const [careerOpen, setCareerOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  // --- ML layer (round win-probability model) ------------------------------
+  /** round-model panel open state */
+  const [modelOpen, setModelOpen] = useState(false);
+  /** the model's baseline P(attacker) for every round of the scoped match */
+  const [mlGame, setMlGame] = useState<GameML | null>(null);
+  /** P(attacker) resampled through the round's events (first blood, plant) */
+  const [mlRibbon, setMlRibbon] = useState<MLRibbon | null>(null);
   /** guards the URL writer until the boot restore has read the query string
    * (otherwise the first render would wipe `?match=...` before it's used) */
   const [urlReady, setUrlReady] = useState(false);
@@ -564,6 +576,47 @@ const Dashboard: React.FC = () => {
     };
   }, [mapId, currentRound, focusedMatch]);
 
+  // Model curve for the scrubber ribbon: one request per scoped map/match,
+  // not per round - the curve only changes when the scope does.
+  useEffect(() => {
+    let cancelled = false;
+    getMLGame({ map_id: mapId, match_id: focusedMatch?.match_id })
+      .then((g) => {
+        if (!cancelled) setMlGame(g);
+      })
+      .catch((err) => {
+        console.warn(`No model curve for ${mapId}`, err);
+        if (!cancelled) setMlGame(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mapId, focusedMatch]);
+
+  // P(attacker) through the current round's events - only worth asking for
+  // when the round actually has telemetry to walk.
+  useEffect(() => {
+    if (!timeline) {
+      setMlRibbon(null);
+      return;
+    }
+    let cancelled = false;
+    getMLRibbon({
+      map_id: mapId,
+      round_number: currentRound,
+      match_id: focusedMatch?.match_id,
+    })
+      .then((r) => {
+        if (!cancelled) setMlRibbon(r);
+      })
+      .catch(() => {
+        if (!cancelled) setMlRibbon(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [timeline, mapId, currentRound, focusedMatch]);
+
   // Round stepper for maps without a timeline; with one, the map itself
   // calls onRoundEnd when the round's playback finishes.
   useEffect(() => {
@@ -789,6 +842,8 @@ const Dashboard: React.FC = () => {
         onSelfScoutToggle={handleSelfScout}
         analyticsOpen={analyticsOpen}
         onAnalyticsToggle={() => setAnalyticsOpen((v) => !v)}
+        modelOpen={modelOpen}
+        onModelToggle={() => setModelOpen((v) => !v)}
         careerOpen={careerOpen}
         onCareerToggle={() => setCareerOpen((v) => !v)}
         exportSlot={
@@ -829,6 +884,8 @@ const Dashboard: React.FC = () => {
         onSeek={handleSeek}
         speed={speed}
         onSpeedChange={setSpeed}
+        modelCurve={mlGame}
+        ribbon={mlRibbon}
       />
 
       <EvidencePanel evidence={evidence} />
@@ -885,6 +942,16 @@ const Dashboard: React.FC = () => {
         open={careerOpen}
         onClose={() => setCareerOpen(false)}
         playerId={selectedPlayer}
+      />
+
+      <MLPanel
+        open={modelOpen}
+        onClose={() => setModelOpen(false)}
+        scope={{
+          map_id: mapId,
+          round_number: currentRound,
+          match_id: focusedMatch?.match_id,
+        }}
       />
 
       <ToastHost />

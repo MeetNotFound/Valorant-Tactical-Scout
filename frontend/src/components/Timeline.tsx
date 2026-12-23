@@ -1,4 +1,5 @@
 import React, { useCallback } from "react";
+import { GameML, MLRibbon } from "@/lib/api";
 
 interface TimelineProps {
   currentRound: number;
@@ -18,6 +19,10 @@ interface TimelineProps {
   /** playback rate multiplier: 0.5 = slow-mo, 1 = default, 4 = fast */
   speed?: number;
   onSpeedChange?: (speed: number) => void;
+  /** model's baseline P(attacker) for every round of this match */
+  modelCurve?: GameML | null;
+  /** P(attacker) resampled through the round's events, at the playhead */
+  ribbon?: MLRibbon | null;
 }
 
 function clock(seconds: number): string {
@@ -40,6 +45,8 @@ const Timeline: React.FC<TimelineProps> = ({
   onSeek,
   speed = 1,
   onSpeedChange,
+  modelCurve,
+  ribbon,
 }) => {
   const handleSliderChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -47,6 +54,22 @@ const Timeline: React.FC<TimelineProps> = ({
     },
     [onRoundChange]
   );
+
+  // Model P(attacker) at the playhead: last sample at or before the cursor,
+  // so the number moves as the round plays out (first blood, plant, ...).
+  const liveP: number | null = (() => {
+    const pts = ribbon?.points;
+    if (!pts || pts.length === 0) return null;
+    let p = pts[0].p;
+    for (const pt of pts) {
+      if (pt.t <= playheadS) p = pt.p;
+      else break;
+    }
+    return p;
+  })();
+
+  const curvePts = modelCurve?.points ?? [];
+  const curveIndex = curvePts.findIndex((pt) => pt.round === currentRound);
 
   return (
     <div className="absolute bottom-6 right-6 w-80 bg-black/80 backdrop-blur-md p-4 rounded-xl border border-gray-700 shadow-2xl">
@@ -111,6 +134,71 @@ const Timeline: React.FC<TimelineProps> = ({
               {s}×
             </button>
           ))}
+        </div>
+      )}
+      {curvePts.length > 0 && (
+        <div className="mb-2" data-test="model-ribbon">
+          <div className="flex items-baseline justify-between mb-0.5 text-[9px] font-mono uppercase tracking-wider">
+            <span className="text-gray-500">Model · P(attacker)</span>
+            <span className="tabular-nums" title="Probability the model gives the attacking side right now">
+              {liveP != null ? (
+                <>
+                  <span className="text-red-500">{(liveP * 100).toFixed(0)}%</span>
+                  <span className="text-gray-500"> @ {clock(playheadS)}</span>
+                </>
+              ) : modelCurve?.auc != null ? (
+                <span className="text-gray-500">AUC {modelCurve.auc.toFixed(3)}</span>
+              ) : null}
+            </span>
+          </div>
+          <svg
+            viewBox={`0 0 ${Math.max(1, curvePts.length - 1)} 40`}
+            preserveAspectRatio="none"
+            className="w-full h-9 border border-gray-700 bg-black/30"
+            role="img"
+            aria-label="Model win probability per round across this match"
+          >
+            {/* even-money line */}
+            <line
+              x1="0" y1="20" x2={Math.max(1, curvePts.length - 1)} y2="20"
+              stroke="#C9C3B3" strokeWidth="1" strokeDasharray="3 3"
+              vectorEffect="non-scaling-stroke"
+            />
+            {/* rounds the model misread */}
+            {curvePts.map((pt, i) =>
+              pt.attacker_won != null && pt.predicted_attacker !== pt.attacker_won ? (
+                <line
+                  key={`m${i}`}
+                  x1={i} y1="0" x2={i} y2="40"
+                  stroke="#111110" strokeWidth="1" opacity="0.45"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : null
+            )}
+            {/* the model's read, round by round */}
+            <polyline
+              points={curvePts.map((pt, i) => `${i},${(1 - pt.p) * 40}`).join(" ")}
+              fill="none"
+              stroke="#D8232A"
+              strokeWidth="1.5"
+              vectorEffect="non-scaling-stroke"
+            />
+            {/* playhead round */}
+            {curveIndex >= 0 && (
+              <line
+                x1={curveIndex} y1="0" x2={curveIndex} y2="40"
+                stroke="#111110" strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
+          </svg>
+          <div className="flex justify-between mt-0.5 text-[8px] font-mono text-gray-500">
+            <span>R1</span>
+            <span title="dark ticks = rounds the model misread">
+              {curvePts.filter((pt) => pt.attacker_won != null && pt.predicted_attacker !== pt.attacker_won).length} misreads
+            </span>
+            <span>R{curvePts[curvePts.length - 1]?.round ?? totalRounds}</span>
+          </div>
         </div>
       )}
       <input

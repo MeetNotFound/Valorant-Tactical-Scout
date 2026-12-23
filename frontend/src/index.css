@@ -65,7 +65,10 @@ body {
 .bg-gray-950, .bg-gray-900, .bg-gray-900\/95, .bg-gray-900\/80, .bg-gray-800,
 .bg-black\/95, .bg-black\/90, .bg-black\/88, .bg-black\/85, .bg-black\/80 { background-color: #F2EFE7; }
 /* inset wells / row hover / skeletons */
-.bg-black\/40, .bg-gray-800\/80, .bg-gray-800\/70, .bg-gray-800\/60 { background-color: #EDE9DF; }
+.bg-black\/40, .bg-black\/30, .bg-black\/20, .bg-black\/10,
+.bg-gray-800\/80, .bg-gray-800\/70, .bg-gray-800\/60 { background-color: #EDE9DF; }
+/* solid ink fills (diverging bars, play button base) */
+.bg-black { background-color: #111110; }
 /* primary controls (play, cancel) + ink rules */
 .bg-gray-700 { background-color: #111110; }
 /* hairline fills (separator, unselected tiers) */
@@ -86,6 +89,8 @@ body {
 .bg-emerald-500, .bg-emerald-600 { background-color: #1E7A3F; }
 .hover\:bg-emerald-500:hover { background-color: #17632F; }
 .bg-rose-500, .bg-rose-600, .bg-rose-700 { background-color: #C0181F; }
+.bg-red-500 { background-color: #D8232A; }          /* ML: push toward attacker */
+.text-red-500 { color: #D8232A; }
 .bg-amber-500, .bg-amber-600 { background-color: #A97400; }
 .hover\:bg-sky-600:hover { background-color: #2A2926; }
 .bg-sky-700 { background-color: #111110; }          /* playbook secondary chip */
@@ -101,6 +106,8 @@ body {
 /* structural hairlines */
 .border-gray-400, .border-gray-600, .border-gray-700, .border-gray-800,
 .border-gray-800\/70, .border-slate-400 { border-color: #C9C3B3; }
+/* stacked row dividers (ML counterfactual list) */
+.divide-gray-700 > :not([hidden]) ~ :not([hidden]) { border-color: #C9C3B3; }
 .hover\:border-gray-400:hover, .hover\:border-gray-500:hover { border-color: #111110; }
 /* active chip borders */
 .border-sky-400, .border-emerald-400, .border-rose-400, .border-purple-400,

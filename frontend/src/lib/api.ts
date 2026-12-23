@@ -691,3 +691,122 @@ export function savePlaybooks(list: PlaybookEntry[]): void {
     console.warn("Playbook storage full?", err);
   }
 }
+
+// --- ML: round win-probability model --------------------------------------
+
+export interface MLStatus {
+  ready: boolean;
+  retraining?: boolean;
+  reason?: string | null;
+  n_samples?: number | null;
+  auc?: number | null;
+  accuracy?: number | null;
+  trained_at?: string | null;
+  fingerprint?: string | null;
+}
+
+export interface MLContribution {
+  key: string;
+  label: string;
+  value: number;
+  /** percentage points this feature added to P(attacker) */
+  pp: number;
+}
+
+export interface MLCounterfactual {
+  key: string;
+  label: string;
+  p: number;
+  delta_pp: number;
+}
+
+export interface RoundML {
+  ready: boolean;
+  reason?: string | null;
+  game_id: string;
+  round_number: number;
+  map_id?: string | null;
+  attacker_team_id?: string | null;
+  defender_team_id?: string | null;
+  winner_team_id?: string | null;
+  p_attacker?: number | null;
+  p_defender?: number | null;
+  contributions: MLContribution[];
+  counterfactuals: MLCounterfactual[];
+  n_samples?: number | null;
+  auc?: number | null;
+}
+
+export interface GameRoundPoint {
+  round: number;
+  p: number;
+  predicted_attacker: boolean;
+  attacker_won?: boolean | null;
+}
+
+export interface GameML {
+  ready: boolean;
+  reason?: string | null;
+  game_id: string;
+  map_id?: string | null;
+  points: GameRoundPoint[];
+  n_samples?: number | null;
+  auc?: number | null;
+}
+
+export interface MLFact {
+  key: string;
+  label: string;
+  value: string;
+  detail: string;
+}
+
+export interface MLInsights {
+  ready: boolean;
+  team: string;
+  rounds: number;
+  facts: MLFact[];
+  model?: MLStatus | null;
+}
+
+export interface MLRibbon {
+  ready: boolean;
+  reason?: string | null;
+  game_id: string;
+  round_number: number;
+  duration_s: number;
+  points: { t: number; p: number }[];
+  fb_t?: number | null;
+  plant_t?: number | null;
+  baseline_p?: number | null;
+}
+
+/** Workspace scope shared by every ML call: the same map/round/match triple
+ * the timeline uses, so model output always describes what's on screen. */
+export interface MLScope {
+  map_id?: string;
+  round_number?: number;
+  match_id?: number;
+}
+
+export function getMLStatus(): Promise<MLStatus> {
+  return api.get<MLStatus>("/ml/model").then((r) => r.data);
+}
+
+export function getRoundML(scope: MLScope): Promise<RoundML> {
+  return api.get<RoundML>("/ml/round", { params: scope }).then((r) => r.data);
+}
+
+export function getMLGame(scope: MLScope): Promise<GameML> {
+  return api.get<GameML>("/ml/game", { params: scope }).then((r) => r.data);
+}
+
+export function getMLRibbon(scope: MLScope): Promise<MLRibbon> {
+  return api.get<MLRibbon>("/ml/ribbon", { params: scope }).then((r) => r.data);
+}
+
+export function getMLInsights(team: string): Promise<MLInsights> {
+  return api.get<MLInsights>("/ml/insights", { params: { team } }).then(
+    (r) => r.data
+  );
+}

@@ -8,3 +8,6 @@ python-multipart==0.0.7
 alembic==1.13.1
 zstandard==0.22.0
 psycopg2-binary==2.9.9
+# ML: round win-probability model (logistic regression, trained at startup)
+scikit-learn==1.5.2
+numpy==1.26.4
