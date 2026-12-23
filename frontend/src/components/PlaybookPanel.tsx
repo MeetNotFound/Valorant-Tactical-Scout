@@ -102,7 +102,7 @@ const PlaybookPanel: React.FC<PlaybookPanelProps> = ({
           />
           <button
             onClick={handleSave}
-            className="shrink-0 px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium"
+            className="shrink-0 px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-black text-sm font-medium"
           >
             Save
           </button>
@@ -145,13 +145,13 @@ const PlaybookPanel: React.FC<PlaybookPanelProps> = ({
               </div>
               <button
                 onClick={() => handleLoad(e)}
-                className="text-xs px-2 py-1 rounded bg-sky-700 hover:bg-sky-600 text-white"
+                className="text-xs px-2 py-1 rounded bg-sky-700 hover:bg-sky-600 text-black"
               >
                 Load
               </button>
               <button
                 onClick={() => handleDelete(e.id)}
-                className="text-xs px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 text-gray-200"
+                className="text-xs px-2 py-1 rounded bg-gray-700 hover:bg-gray-600 text-black"
                 title="Delete"
               >
                 ✕

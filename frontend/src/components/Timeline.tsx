@@ -53,7 +53,7 @@ const Timeline: React.FC<TimelineProps> = ({
       <div className="flex items-center gap-2 mb-3">
         <button
           onClick={onPlayToggle}
-          className="flex items-center justify-center w-8 h-8 rounded bg-gray-700 hover:bg-gray-600 text-white"
+          className="flex items-center justify-center w-8 h-8 rounded bg-gray-700 hover:bg-gray-600 text-black"
           title={hasReplay ? "Play the round out (agents move, utility lands)" : "Step through rounds"}
         >
           {isPlaying ? "⏸" : "▶"}
@@ -97,7 +97,7 @@ const Timeline: React.FC<TimelineProps> = ({
               onClick={() => onSpeedChange(s)}
               className={`px-2 py-0.5 text-[10px] font-mono rounded border transition-colors ${
                 speed === s
-                  ? "bg-blue-600 border-blue-500 text-white"
+                  ? "bg-blue-600 border-blue-500 text-black"
                   : "bg-gray-800 border-gray-600 text-gray-300 hover:border-gray-400"
               }`}
               title={

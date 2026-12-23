@@ -14,35 +14,13 @@ body {
   height: 100vh;
 }
 
-/* Utility fallbacks for classes used in components (Direction 01 paper theme) */
-.bg-black\/80 { background-color: rgba(0, 0, 0, 0.8); }
-/* blur retired — flat scrim, no backdrop filter */
-.backdrop-blur-md { backdrop-filter: none; }
-.border-gray-700 { border-color: #343447; }
-.border-blue-500 { border-color: #D8232A; }
-.text-blue-400 { color: #38BDF8; }
-.text-blue-300 { color: #38BDF8; }
-.text-gray-300 { color: #C1C1D3; }
-.text-gray-500 { color: #9292A8; }
-.text-gray-400 { color: #9292A8; }
-/* semantic colours -> spec tokens */
-.text-red-400 { color: #EF4444; }
-.text-red-300 { color: #EF4444; }
-.text-emerald-400 { color: #22C55E; }
-.text-emerald-300 { color: #22C55E; }
-.text-emerald-200 { color: #22C55E; }
-.text-emerald-100 { color: #22C55E; }
-.text-amber-400 { color: #F59E0B; }
-.text-amber-300 { color: #F59E0B; }
-.text-amber-200 { color: #F59E0B; }
+/* --- Direction 01 utility fallbacks (used by both shell and workspace) ----- */
 .font-mono { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
 .font-bold { font-weight: 700; }
 .text-xs { font-size: 0.75rem; }
 .text-sm { font-size: 0.875rem; }
 .uppercase { text-transform: uppercase; }
 .tracking-wider { letter-spacing: 0.05em; }
-.rounded-xl { border-radius: 0; }
-.shadow-2xl { box-shadow: none; }
 .overflow-hidden { overflow: hidden; }
 .animate-spin { animation: spin 1s linear infinite; }
 
@@ -51,11 +29,99 @@ body {
   to { transform: rotate(360deg); }
 }
 
+/* --- 3D workspace controls ------------------------------------------------
+   The workspace + overlay panels use Tailwind CDN class names. Every colour
+   utility it actually uses is mapped onto the Swiss tokens below. Verified
+   by computed-style probe: these rules win over Tailwind's runtime sheet
+   (same specificity, later in the cascade). The 3D scene itself — canvas
+   pixels, GLB materials, heat ramp, DOM label inline styles — is
+   deliberately untouched; only chrome is reskinned. */
+
+/* type ------------------------------------------------------------------ */
+.text-white, .text-gray-100, .text-gray-200, .text-gray-300 { color: #111110; }
+.text-slate-300 { color: #2A2926; }
+.text-gray-400, .text-gray-500 { color: #6E6A5F; }
+.text-gray-600 { color: #A6A196; }
+.hover\:text-white:hover { color: #111110; }
+.placeholder\:text-gray-500::placeholder { color: #6E6A5F; }
+.text-black { color: #F2EFE7; }                    /* text on active/red/ink chips */
+/* panel eyebrows -> Swiss red kicker */
+.text-blue-400, .text-sky-400, .text-purple-400 { color: #D8232A; }
+/* mono data / icons -> ink */
+.text-blue-300 { color: #111110; }
+.text-blue-300\/70 { color: rgba(17, 17, 16, 0.7); }
+/* info status */
+.text-blue-200, .text-sky-200 { color: #2A4FB8; }
+/* semantic status text */
+.text-emerald-100, .text-emerald-200, .text-emerald-300, .text-emerald-300\/90, .text-emerald-400 { color: #1E7A3F; }
+.text-rose-100, .text-rose-300, .text-rose-400, .text-red-300, .text-red-400 { color: #C0181F; }
+.text-amber-200, .text-amber-300, .text-amber-400 { color: #A97400; }
+.text-amber-300\/80 { color: rgba(169, 116, 0, 0.85); }
+.text-teal-400 { color: #0F6E7A; }
+.hover\:text-blue-300:hover { color: #D8232A; }
+
+/* surfaces --------------------------------------------------------------- */
+/* paper panels (were dark scrims) */
+.bg-gray-950, .bg-gray-900, .bg-gray-900\/95, .bg-gray-900\/80, .bg-gray-800,
+.bg-black\/95, .bg-black\/90, .bg-black\/88, .bg-black\/85, .bg-black\/80 { background-color: #F2EFE7; }
+/* inset wells / row hover / skeletons */
+.bg-black\/40, .bg-gray-800\/80, .bg-gray-800\/70, .bg-gray-800\/60 { background-color: #EDE9DF; }
+/* primary controls (play, cancel) + ink rules */
+.bg-gray-700 { background-color: #111110; }
+/* hairline fills (separator, unselected tiers) */
+.bg-gray-600 { background-color: #C9C3B3; }
+.hover\:bg-gray-800:hover, .hover\:bg-gray-800\/60:hover { background-color: #E9E4D9; }
+.hover\:bg-gray-700:hover { background-color: #E4DFD2; }
+.hover\:bg-gray-600:hover, .hover\:bg-gray-500:hover { background-color: #2A2926; }
+
+/* active toggles / tool chips -> Swiss red with paper text ---------------- */
+.bg-sky-500\/90, .bg-emerald-500\/90, .bg-rose-500\/90, .bg-purple-500\/90,
+.bg-amber-500\/90, .bg-orange-500\/90, .bg-slate-500\/90, .bg-blue-600 { background-color: #D8232A; }
+.hover\:bg-blue-500\/30:hover { background-color: rgba(216, 35, 42, 0.18); }
+
+/* data-viz fills (chart bars, legend swatches) -> D01 chart palette -------- */
+.bg-blue-500 { background-color: #2A4FB8; }
+.bg-sky-500, .bg-sky-600 { background-color: #0F6E7A; }
+.bg-teal-600 { background-color: #6E6A5F; }
+.bg-emerald-500, .bg-emerald-600 { background-color: #1E7A3F; }
+.hover\:bg-emerald-500:hover { background-color: #17632F; }
+.bg-rose-500, .bg-rose-600, .bg-rose-700 { background-color: #C0181F; }
+.bg-amber-500, .bg-amber-600 { background-color: #A97400; }
+.hover\:bg-sky-600:hover { background-color: #2A2926; }
+.bg-sky-700 { background-color: #111110; }          /* playbook secondary chip */
+
+/* status tints (badges, chips, toasts) ----------------------------------- */
+.bg-emerald-500\/20, .bg-emerald-950\/95 { background-color: rgba(30, 122, 63, 0.12); }
+.bg-rose-950\/95, .bg-red-500\/20 { background-color: rgba(192, 24, 31, 0.10); }
+.bg-amber-500\/10, .bg-amber-950\/40 { background-color: rgba(169, 116, 0, 0.12); }
+.bg-blue-500\/15, .bg-sky-500\/10 { background-color: rgba(42, 79, 184, 0.10); }
+.bg-slate-500\/20 { background-color: #EDE9DF; }
+
+/* borders ---------------------------------------------------------------- */
+/* structural hairlines */
+.border-gray-400, .border-gray-600, .border-gray-700, .border-gray-800,
+.border-gray-800\/70, .border-slate-400 { border-color: #C9C3B3; }
+.hover\:border-gray-400:hover, .hover\:border-gray-500:hover { border-color: #111110; }
+/* active chip borders */
+.border-sky-400, .border-emerald-400, .border-rose-400, .border-purple-400,
+.border-amber-400, .border-orange-400 { border-color: #D8232A; }
+/* semantic status borders */
+.border-blue-500, .border-red-500\/60, .border-rose-500\/60 { border-color: rgba(192, 24, 31, 0.5); }
+.border-blue-500 { border-color: #D8232A; }
+.border-emerald-500\/40, .border-emerald-500\/60, .border-emerald-600\/50 { border-color: rgba(30, 122, 63, 0.5); }
+.border-amber-500\/60, .border-amber-600\/50 { border-color: rgba(169, 116, 0, 0.5); }
+.border-blue-500\/40 { border-color: rgba(42, 79, 184, 0.4); }
+
+/* focus ------------------------------------------------------------------ */
+.focus-within\:border-blue-500:focus-within { border-color: #D8232A; }
+.focus\:ring-blue-500:focus { --tw-ring-color: rgba(216, 35, 42, 0.55); }
+
+/* --- controls ------------------------------------------------------------ */
 input[type="range"] {
   -webkit-appearance: none;
   width: 100%;
   height: 6px;
-  background: #343447;
+  background: #C9C3B3;
   border-radius: 0;
   outline: none;
 }
@@ -67,71 +133,21 @@ input[type="range"]::-webkit-slider-thumb {
   border-radius: 0;
   cursor: pointer;
 }
+.accent-blue-500 { accent-color: #D8232A; }
 select {
-  background-color: #191925;
-  color: #E0E7FF;
-  border: 1px solid #343447;
+  background-color: #F2EFE7;
+  color: #111110;
+  border: 1px solid #C9C3B3;
   border-radius: 0;
   padding: 4px 8px;
 }
 select:focus {
   outline: none;
-  ring-color: #D8232A;
   border-color: #D8232A;
 }
 
-/* --- Neon Valor: legacy 3D workspace utilities (Tailwind CDN) --------------
-   The 3D workspace still uses Tailwind class names. These map every colour
-   utility it actually uses onto the theme tokens. Verified by computed-style
-   probe: these rules win over Tailwind's runtime sheet (same specificity,
-   later in the cascade). Gameplay/heat colours are deliberately untouched. */
-.text-white, .text-gray-100, .text-gray-200 { color: #E0E7FF; }
-.text-slate-300 { color: #C1C1D3; }
-.text-purple-400 { color: #A855F7; }
-.text-rose-100, .text-rose-200 { color: #EF4444; }
-.hover\:text-white:hover { color: #E0E7FF; }
-.placeholder\:text-gray-500::placeholder { color: #9292A8; }
-
-.bg-gray-950 { background-color: #0A0A0F; }
-.bg-gray-900 { background-color: #12121C; }
-.bg-gray-900\/95 { background-color: rgba(18, 18, 28, 0.95); }
-.bg-gray-800 { background-color: #191925; }
-.bg-gray-700 { background-color: #222232; }
-.hover\:bg-gray-600:hover, .hover\:bg-gray-500:hover { background-color: #343447; }
-
-.bg-emerald-500\/90 { background-color: rgba(34, 197, 94, 0.9); }
-.bg-emerald-600 { background-color: #22C55E; }
-.bg-emerald-500\/20 { background-color: rgba(34, 197, 94, 0.2); }
-.bg-emerald-950\/95 { background-color: rgba(34, 197, 94, 0.14); }
-.hover\:bg-emerald-500:hover { background-color: #22C55E; }
-.bg-rose-500\/90 { background-color: rgba(239, 68, 68, 0.9); }
-.bg-rose-600, .bg-rose-700 { background-color: #EF4444; }
-.bg-rose-950\/95 { background-color: rgba(239, 68, 68, 0.14); }
-.bg-sky-500\/90 { background-color: rgba(56, 189, 248, 0.9); }
-.bg-sky-700 { background-color: #38BDF8; }
-.hover\:bg-sky-600:hover { background-color: #38BDF8; }
-.bg-purple-500\/90 { background-color: rgba(168, 85, 247, 0.9); }
-.bg-amber-500\/90 { background-color: rgba(245, 158, 11, 0.9); }
-.bg-amber-500\/10 { background-color: rgba(245, 158, 11, 0.1); }
-.bg-amber-950\/40 { background-color: rgba(245, 158, 11, 0.14); }
-.bg-blue-600 { background-color: #D8232A; }
-.hover\:bg-blue-500\/30:hover { background-color: rgba(216, 35, 42, 0.3); }
-.bg-teal-600 { background-color: #38BDF8; }
-
-.border-gray-600 { border-color: #343447; }
-.hover\:border-gray-500:hover { border-color: #626276; }
-.border-slate-400 { border-color: #626276; }
-.border-emerald-400 { border-color: #22C55E; }
-.border-emerald-500\/40 { border-color: rgba(34, 197, 94, 0.4); }
-.border-emerald-500\/60 { border-color: rgba(34, 197, 94, 0.6); }
-.border-emerald-600\/50 { border-color: rgba(34, 197, 94, 0.5); }
-.border-rose-400 { border-color: #EF4444; }
-.border-rose-500\/60 { border-color: rgba(239, 68, 68, 0.6); }
-.border-sky-400 { border-color: #38BDF8; }
-.border-purple-400 { border-color: #A855F7; }
-.border-amber-400 { border-color: #F59E0B; }
-.border-amber-500\/60 { border-color: rgba(245, 158, 11, 0.6); }
-
-.focus\:ring-blue-500:focus { --tw-ring-color: rgba(216, 35, 42, 0.55); }
-/* bright active backgrounds keep readable ink (matches the toggles' text-black) */
-.bg-emerald-600.text-white, .bg-sky-700.text-white { color: #0A0A0F; }
+/* --- Direction 01: flat surfaces, no radius, no shadow, no blur ---------- */
+.rounded, .rounded-lg, .rounded-xl, .rounded-2xl, .rounded-full { border-radius: 0; }
+.animate-spin.rounded-full { border-radius: 50%; }   /* spinners stay round */
+.shadow, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl { box-shadow: none; }
+[class*="backdrop-blur"] { backdrop-filter: none !important; }
