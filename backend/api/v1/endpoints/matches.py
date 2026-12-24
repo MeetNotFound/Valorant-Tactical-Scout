@@ -117,7 +117,7 @@ async def list_matches(
         None, description="free-text search: tournament, stage or team name"
     ),
     map_id: Optional[str] = Query(None),
-    limit: int = Query(50, le=200),
+    limit: int = Query(50, le=1000),
     offset: int = Query(0, ge=0),
 ):
     stmt = select(Match).outerjoin(Game, Match.match_id == Game.match_id).outerjoin(

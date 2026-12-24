@@ -293,7 +293,7 @@ const Dashboard: React.FC = () => {
           const data = await getMatches({
             q: matchQuery || undefined,
             tournament: tournament !== "all" ? tournament : undefined,
-            limit: 200,
+            limit: 1000,
           });
           setMatches(data);
         } catch (err) {
@@ -314,7 +314,7 @@ const Dashboard: React.FC = () => {
       setSelectedMatchIds(null);
       return;
     }
-    getMatches({ tournament: t, limit: 200 })
+    getMatches({ tournament: t, limit: 1000 })
       .then((ms) => setSelectedMatchIds(ms.map((m) => m.match_id)))
       .catch((err) => console.warn("Failed to scope tournament", err));
   }, []);
@@ -664,14 +664,18 @@ const Dashboard: React.FC = () => {
     setCurrentRound((prev) => (prev >= totalRounds ? 1 : prev + 1));
   }, [totalRounds]);
 
-  // Self-Scout mode narrows the profiler picker to the C9 roster.
-  const visiblePlayers = useMemo(
-    () =>
-      selfScout
-        ? players.filter((p) => p.team === SELF_SCOUT_TEAM)
-        : players,
-    [players, selfScout]
-  );
+  // Self-Scout mode narrows the profiler picker to the C9 roster; a focused
+  // match narrows it to the players who actually play in that match (the
+  // match sheet's roster from getMatch) instead of the whole dataset.
+  const visiblePlayers = useMemo(() => {
+    let list = players;
+    if (focusedMatch?.players?.length) {
+      const ids = new Set(focusedMatch.players.map((p) => String(p.player_id)));
+      list = players.filter((p) => ids.has(String(p.player_id)));
+    }
+    if (selfScout) list = list.filter((p) => p.team === SELF_SCOUT_TEAM);
+    return list;
+  }, [players, selfScout, focusedMatch]);
 
   // anti-strat team options: a focused match only offers its own two sides
   // (the dropdown used to list every team, which made picks miss the match)

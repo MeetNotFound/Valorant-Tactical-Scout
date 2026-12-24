@@ -51,7 +51,7 @@ async def list_players(
 @router.get("/players/stats", response_model=List[PlayerStatOut])
 async def list_player_stats(
     db: AsyncSession = Depends(get_db),
-    limit: int = Query(60, ge=1, le=500),
+    limit: int = Query(60, ge=1, le=1000),
     sort: str = Query("games", description="games | kd | adr | win_rate"),
     team: Optional[str] = Query(
         None, description="only players who played for this team (name match)"

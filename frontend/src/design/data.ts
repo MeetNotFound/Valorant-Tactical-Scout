@@ -202,9 +202,9 @@ export function useShellData(): ShellData {
 
     Promise.allSettled([
       getEvidence(),
-      getMatches({ limit: 60 }),
+      getMatches({ limit: 1000 }),
       getMatches({ q: "Cloud9", limit: 50 }),
-      getPlayersStats({ limit: 100 }),
+      getPlayersStats({ limit: 1000 }),
       getPlayersStats({ team: "Cloud9", limit: 8 }),
       getMapStats(),
       getComps({ min_games: 1, limit: 50 }),
