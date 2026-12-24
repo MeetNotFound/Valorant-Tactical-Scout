@@ -1,4 +1,5 @@
 import React from "react";
+import { mapImage } from "@/lib/images";
 import { pct, titleCase } from "../data";
 import { ViewProps } from "./props";
 
@@ -37,7 +38,20 @@ const MapsView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
               onClick={() => onOpen({ kind: "map", stat: m })}
             >
               <span className="map-top">
-                <span className="map-name">{titleCase(m.name)}</span>
+                <span className="map-title">
+                  {mapImage(m.map_id) && (
+                    <img
+                      className="map-ico"
+                      src={mapImage(m.map_id)!}
+                      alt=""
+                      loading="lazy"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  )}
+                  <span className="map-name">{titleCase(m.name)}</span>
+                </span>
                 <span className="tag">{m.games} maps</span>
               </span>
               <span className="map-metric">

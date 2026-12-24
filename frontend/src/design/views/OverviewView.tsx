@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { getMLInsights, Match, MLInsights } from "@/lib/api";
+import { playerPhoto, teamLogo } from "@/lib/images";
 import {
   agentRole,
   c9Result,
@@ -11,6 +12,7 @@ import {
   teamMono,
   titleCase,
 } from "../data";
+import MonoPlate from "../MonoPlate";
 import { ViewProps } from "./props";
 
 const ICON_TARGET = (
@@ -149,7 +151,7 @@ const OverviewView: React.FC<ViewProps> = ({ data, query, onOpen, goto }) => {
                     latest.scheduled_start,
                     true
                   )}`
-                : "No series ingested"}
+                : "No series yet"}
             </p>
             <span className="tag">
               {latest
@@ -159,7 +161,12 @@ const OverviewView: React.FC<ViewProps> = ({ data, query, onOpen, goto }) => {
           </div>
           <div className="hero-match">
             <div className="team">
-              <span className="team-mono">{teamMono(latest?.team1_name)}</span>
+              <MonoPlate
+                className="team-mono"
+                letters={teamMono(latest?.team1_name)}
+                src={teamLogo(latest?.team1_name)}
+                fit="contain"
+              />
               <span className="team-name">
                 <strong>{latest?.team1_name ?? "TBD"}</strong>
                 <span>{record(latest?.team1_name)} series</span>
@@ -167,7 +174,12 @@ const OverviewView: React.FC<ViewProps> = ({ data, query, onOpen, goto }) => {
             </div>
             <span className="vs">vs</span>
             <div className="team">
-              <span className="team-mono opp">{teamMono(latest?.team2_name)}</span>
+              <MonoPlate
+                className="team-mono opp"
+                letters={teamMono(latest?.team2_name)}
+                src={teamLogo(latest?.team2_name)}
+                fit="contain"
+              />
               <span className="team-name">
                 <strong>{latest?.team2_name ?? "TBD"}</strong>
                 <span>{record(latest?.team2_name)} series</span>
@@ -246,14 +258,14 @@ const OverviewView: React.FC<ViewProps> = ({ data, query, onOpen, goto }) => {
                 {evidence ? evidence.total_matches_analyzed : "—"}
               </span>
               <span className="stat-label">Matches</span>
-              <span className="stat-sub">{evidence?.data_source ?? "GRID"}</span>
+              <span className="stat-sub">total</span>
             </div>
             <div className="stat">
               <span className="stat-value">
                 {evidence ? compact(evidence.total_rounds_analyzed) : "—"}
               </span>
               <span className="stat-label">Rounds</span>
-              <span className="stat-sub">ingested</span>
+              <span className="stat-sub">played</span>
             </div>
             <div className="stat">
               <span className="stat-value">
@@ -423,7 +435,11 @@ const OverviewView: React.FC<ViewProps> = ({ data, query, onOpen, goto }) => {
           <div className="roster-list">
             {roster.map((p) => (
               <div className="roster-item" key={p.player_id}>
-                <span className="mono-av">{initials(p.name)}</span>
+                <MonoPlate
+                  className="mono-av"
+                  letters={initials(p.name)}
+                  src={playerPhoto(p.player_id)}
+                />
                 <span className="roster-id">
                   <strong>{p.name || p.player_id}</strong>
                   <span>
@@ -591,7 +607,7 @@ const OverviewView: React.FC<ViewProps> = ({ data, query, onOpen, goto }) => {
             Recomputed from{" "}
             {mlInsights?.rounds ? mlInsights.rounds.toLocaleString() : "—"}{" "}
             Cloud9 rounds whenever new data arrives. In the workspace, the{" "}
-            <strong>⬡ Model</strong> panel reads this same model one round at a
+            <strong>Model</strong> panel reads this same model one round at a
             time.
           </p>
         </article>

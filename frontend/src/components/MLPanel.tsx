@@ -89,7 +89,7 @@ const MLPanel: React.FC<MLPanelProps> = ({ open, onClose, scope }) => {
     <div className="absolute bottom-6 left-6 z-40 w-[400px] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-12rem)] bg-black/85 backdrop-blur-md rounded-xl border border-gray-700 shadow-2xl overflow-hidden flex flex-col">
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-700">
         <h3 className="text-xs font-bold text-blue-400 uppercase tracking-wider">
-          ⬡ Round model
+          Round model
           {round_number != null && (
             <span className="ml-2 text-gray-500 normal-case tracking-normal">
               round {round_number} · {map_id ?? "map"}

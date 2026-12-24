@@ -36,8 +36,8 @@ const AntiStratPanel: React.FC<AntiStratPanelProps> = ({
   return (
     <div className="absolute top-64 left-6 w-80 z-40 bg-black/85 backdrop-blur-md rounded-xl border border-gray-700 shadow-2xl overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-700">
-        <h3 className="text-xs font-bold text-purple-400 uppercase tracking-wider">
-          🧠 Anti-Strat
+        <h3 className="text-xs font-bold text-blue-400 uppercase tracking-wider">
+          Anti-Strat
           {scoped && (
             <span className="ml-2 text-gray-500 normal-case tracking-normal">
               focused match

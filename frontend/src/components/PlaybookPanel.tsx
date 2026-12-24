@@ -76,8 +76,8 @@ const PlaybookPanel: React.FC<PlaybookPanelProps> = ({
   return (
     <div className="absolute top-24 left-1/2 -translate-x-1/2 w-[420px] z-50 bg-black/90 backdrop-blur-md rounded-xl border border-gray-700 shadow-2xl overflow-hidden">
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-700">
-        <h3 className="text-xs font-bold text-amber-400 uppercase tracking-wider">
-          📘 Coach Playbook
+        <h3 className="text-xs font-bold text-blue-400 uppercase tracking-wider">
+          Coach Playbook
         </h3>
         <button
           onClick={onClose}

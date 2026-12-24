@@ -122,6 +122,7 @@ body {
 /* focus ------------------------------------------------------------------ */
 .focus-within\:border-blue-500:focus-within { border-color: #D8232A; }
 .focus\:ring-blue-500:focus { --tw-ring-color: rgba(216, 35, 42, 0.55); }
+.hover\:text-red-500:hover { color: #D8232A; }
 
 /* --- controls ------------------------------------------------------------ */
 input[type="range"] {
@@ -158,3 +159,79 @@ select:focus {
 .animate-spin.rounded-full { border-radius: 50%; }   /* spinners stay round */
 .shadow, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl { box-shadow: none; }
 [class*="backdrop-blur"] { backdrop-filter: none !important; }
+
+/* --- workspace control kit (Swiss) ---------------------------------------
+   Filter bar, scene toggles and panel chips are built from these instead of
+   ad-hoc colour utilities: paper plates, hairline rules, square corners,
+   mono uppercase labels, one red active state. */
+.ws-bar {
+  display: flex;
+  flex-direction: column;
+  background: #F2EFE7;
+  border: 1px solid #C9C3B3;
+}
+.ws-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 10px;
+  padding: 8px 14px;
+}
+.ws-row + .ws-row { border-top: 1px solid #C9C3B3; }
+.ws-field { display: flex; align-items: center; gap: 6px; }
+.ws-label {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: #6E6A5F;
+  white-space: nowrap;
+}
+.ws-select {
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px; padding: 3px 6px;
+  background: #FFFDF7; color: #111110;
+  border: 1px solid #C9C3B3; border-radius: 0;
+}
+.ws-select:focus { outline: 1px solid #D8232A; outline-offset: -1px; }
+.ws-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #C9C3B3;
+  background: transparent;
+  font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #111110;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.ws-btn:hover { background: #E9E4D9; border-color: #111110; }
+.ws-btn.is-on { background: #D8232A; border-color: #D8232A; color: #F2EFE7; }
+.ws-btn.is-on:hover { background: #C0181F; border-color: #C0181F; color: #F2EFE7; }
+.ws-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.ws-btn:disabled:hover { background: transparent; border-color: #C9C3B3; }
+.ws-count { font-size: 10px; letter-spacing: 0; }
+/* segmented strip: one plate, hairline dividers between toggles */
+.ws-row.seg { gap: 0; padding: 0; }
+.ws-row.seg .ws-btn { border-width: 0 0 0 1px; padding: 7px 12px; }
+.ws-row.seg .ws-btn:first-child { border-left-width: 0; }
+.ws-row.seg .ws-btn:hover { border-color: #C9C3B3; border-left-color: #C9C3B3; }
+.ws-row.seg .ws-btn:first-child:hover { border-left-width: 0; }
+.ws-row.seg .ws-btn.is-on,
+.ws-row.seg .ws-btn.is-on:hover { border-color: #D8232A; color: #F2EFE7; }
+
+/* toast severity marker (replaces emoji icons) */
+.toast-mark {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-top: 4px;
+  background: currentColor;
+}

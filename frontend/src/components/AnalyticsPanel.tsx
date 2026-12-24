@@ -64,14 +64,14 @@ export function parseTab(v?: string | null): Tab {
   return TAB_IDS.includes(v as Tab) ? (v as Tab) : "momentum";
 }
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: "momentum", label: "Momentum", icon: "📈" },
-  { id: "duels", label: "Duels", icon: "🎯" },
-  { id: "economy", label: "Economy", icon: "💰" },
-  { id: "comps", label: "Comps", icon: "🧬" },
-  { id: "standings", label: "Standings", icon: "🏆" },
-  { id: "compare", label: "H2H", icon: "⚔️" },
-  { id: "sandbox", label: "Sandbox", icon: "🔮" },
+const TABS: { id: Tab; label: string }[] = [
+  { id: "momentum", label: "Momentum" },
+  { id: "duels", label: "Duels" },
+  { id: "economy", label: "Economy" },
+  { id: "comps", label: "Comps" },
+  { id: "standings", label: "Standings" },
+  { id: "compare", label: "H2H" },
+  { id: "sandbox", label: "Sandbox" },
 ];
 
 const pct = (v?: number | null) => (v == null ? "—" : `${Math.round(v * 100)}%`);
@@ -860,7 +860,7 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
               </table>
             )}
             <div className="text-[10px] text-gray-600">
-              Points = 3 per series win. Maps/rounds from ingested games.
+              Points = 3 per series win. Maps/rounds from all games.
             </div>
           </div>
         );
@@ -921,7 +921,7 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                 <span className="text-gray-300">
                   {compare.team_b_name || teamB}
                 </span>{" "}
-                in the ingested data.
+                in the current data.
               </div>
             ) : (
               <>
@@ -1102,8 +1102,8 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
                   scope.
                 </div>
                 {sandbox.note && (
-                  <div className="text-xs px-2.5 py-2 rounded-lg border border-amber-600/50 bg-amber-950/40 text-amber-200">
-                    💡 {sandbox.note}
+                  <div className="text-xs px-2.5 py-2 border border-amber-600/50 bg-amber-950/40 text-amber-200">
+                    {sandbox.note}
                   </div>
                 )}
               </>
@@ -1118,7 +1118,7 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
     <div className="absolute top-16 right-4 z-40 w-[440px] max-w-[calc(100vw-2rem)] bg-black/88 backdrop-blur-md rounded-xl border border-gray-700 shadow-2xl overflow-hidden flex flex-col max-h-[calc(100vh-7.5rem)]">
       <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-700">
         <h3 className="text-xs font-bold text-sky-400 uppercase tracking-wider">
-          📊 Analytics
+          Analytics
           {scope.match_id != null && (
             <span className="ml-2 text-gray-500 normal-case tracking-normal">
               focused match
@@ -1139,16 +1139,13 @@ const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
           <button
             key={t.id}
             onClick={() => onTabChange(t.id)}
-            className={`px-2 py-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors ${
+            className={`px-2.5 py-1 font-mono uppercase tracking-wider text-[10px] whitespace-nowrap transition-colors ${
               tab === t.id
                 ? "bg-sky-500/90 text-black"
                 : "bg-gray-800/70 text-gray-300 hover:bg-gray-700"
             }`}
             title={t.label}
           >
-            <span aria-hidden className="mr-1">
-              {t.icon}
-            </span>
             {t.label}
           </button>
         ))}

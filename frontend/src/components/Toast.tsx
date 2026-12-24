@@ -50,12 +50,6 @@ const KIND_CLS: Record<ToastKind, string> = {
   error: "border-rose-500/60 bg-rose-950/95 text-rose-100",
 };
 
-const KIND_ICON: Record<ToastKind, string> = {
-  info: "ℹ️",
-  success: "✅",
-  error: "⚠️",
-};
-
 export const ToastHost: React.FC = () => {
   const [list, setList] = useState<ToastItem[]>(items);
   useEffect(() => {
@@ -74,7 +68,7 @@ export const ToastHost: React.FC = () => {
           className={`pointer-events-auto px-3.5 py-2.5 rounded-lg border shadow-2xl text-xs flex items-start gap-2 animate-[slideIn_.18s_ease-out] ${KIND_CLS[t.kind]}`}
           role="status"
         >
-          <span aria-hidden>{KIND_ICON[t.kind]}</span>
+          <span className="toast-mark" aria-hidden />
           <span className="leading-snug">{t.text}</span>
         </div>
       ))}

@@ -72,14 +72,24 @@ const Timeline: React.FC<TimelineProps> = ({
   const curveIndex = curvePts.findIndex((pt) => pt.round === currentRound);
 
   return (
-    <div className="absolute bottom-6 right-6 w-80 bg-black/80 backdrop-blur-md p-4 rounded-xl border border-gray-700 shadow-2xl">
+    <div className="absolute bottom-6 right-6 w-72 bg-black/80 backdrop-blur-md p-4 rounded-xl border border-gray-700 shadow-2xl">
       <div className="flex items-center gap-2 mb-3">
         <button
           onClick={onPlayToggle}
-          className="flex items-center justify-center w-8 h-8 rounded bg-gray-700 hover:bg-gray-600 text-black"
+          className="flex items-center justify-center w-8 h-8 border border-gray-600 bg-gray-800 hover:border-gray-400 text-gray-200"
           title={hasReplay ? "Play the round out (agents move, utility lands)" : "Step through rounds"}
+          aria-label={isPlaying ? "Pause" : "Play"}
         >
-          {isPlaying ? "⏸" : "▶"}
+          {isPlaying ? (
+            <svg className="od-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="7" y="5" width="3.5" height="14" />
+              <rect x="13.5" y="5" width="3.5" height="14" />
+            </svg>
+          ) : (
+            <svg className="od-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.5v13l11-6.5z" />
+            </svg>
+          )}
         </button>
         <span className="text-xs text-gray-300 font-mono">
           Round {currentRound} / {totalRounds}

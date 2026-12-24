@@ -347,7 +347,6 @@ const Shell: React.FC = () => {
                 ? `${data.evidence.total_matches_analyzed} matches`
                 : "API offline"}
             </span>
-            <span>{data.evidence?.data_source ?? "GRID dataset"}</span>
             <span>
               {syncedAt
                 ? `Synced ${syncedAt.toLocaleTimeString([], {
@@ -368,9 +367,7 @@ const Shell: React.FC = () => {
               </span>
               {letters(" TACTICAL SCOUT", 268, 26)}
             </div>
-            <div className="edition">
-              Cloud9 × JetBrains Hackathon 2026 · GRID match dataset
-            </div>
+            <div className="edition">Analyst edition · 2026</div>
             <div className="mast-tools">
               <span className="live">
                 <i aria-hidden="true" />
@@ -557,8 +554,7 @@ const Shell: React.FC = () => {
                 {letters(meta.title, 150, 34)}
               </h1>
               <p>
-                Live scout on the ingested GRID match dataset — every figure
-                below is computed from{" "}
+                Every figure below is computed from{" "}
                 <span className="num">
                   {data.evidence ? data.evidence.total_matches_analyzed : "—"}
                 </span>{" "}
@@ -597,10 +593,10 @@ const Shell: React.FC = () => {
                 {view !== "workspace" && (
                   <footer className="disclosure">
                     <span>
-                      Live analysis of the ingested GRID match dataset — hackathon
-                      demo, not an official VCT broadcast product.
+                      Data from the GRID match dataset · Cloud9 × JetBrains
+                      Hackathon 2026 — demo build, not an official VCT
+                      broadcast product.
                     </span>
-                    <span>Cloud9 × JetBrains Hackathon 2026</span>
                   </footer>
                 )}
               </div>

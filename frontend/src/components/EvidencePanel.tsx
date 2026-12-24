@@ -28,7 +28,7 @@ const EvidencePanel: React.FC<EvidencePanelProps> = ({ evidence }) => {
           <span className="font-mono text-blue-300">{evidence?.maps_covered?.length ?? 0}</span>
         </div>
         <div className="mt-3 text-xs text-gray-500">
-          {evidence?.data_source}
+          Archive scope: all analysed series
         </div>
       </div>
     </div>

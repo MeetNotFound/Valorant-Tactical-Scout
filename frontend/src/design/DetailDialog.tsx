@@ -22,6 +22,8 @@ import {
   teamMono,
   titleCase,
 } from "./data";
+import { mapImage, playerPhoto, teamLogo } from "@/lib/images";
+import MonoPlate from "./MonoPlate";
 
 export type DialogRequest =
   | { kind: "scout" }
@@ -115,9 +117,12 @@ const DetailDialog: React.FC<Props> = ({
             <>
               <div className="dlg-hero">
                 <div className="dlg-hero-main">
-                  <span className="map-glyph">
-                    {titleCase(s.name).slice(0, 2)}
-                  </span>
+                  <MonoPlate
+                    className="map-glyph"
+                    letters={titleCase(s.name).slice(0, 2)}
+                    src={mapImage(s.map_id)}
+                    fit="contain"
+                  />
                   <div>
                     <p className="eyebrow">Map</p>
                     <h3>{titleCase(s.name)}</h3>
@@ -182,7 +187,11 @@ const DetailDialog: React.FC<Props> = ({
             <>
               <div className="dlg-hero">
                 <div className="dlg-hero-main">
-                  <span className="mono-av lg">{initials(c.name)}</span>
+                  <MonoPlate
+                    className="mono-av lg"
+                    letters={initials(c.name)}
+                    src={playerPhoto(req.playerId)}
+                  />
                   <div>
                     <p className="eyebrow">
                       {role}
@@ -282,7 +291,7 @@ const DetailDialog: React.FC<Props> = ({
                 Open in 3D workspace
               </button>
               <p className="dlg-note">
-                {rounds.toLocaleString()} rounds ingested for this series ·{" "}
+                {rounds.toLocaleString()} rounds played in this series ·{" "}
                 {relDate(m.scheduled_start)}.
               </p>
             </>
@@ -317,7 +326,12 @@ const DetailDialog: React.FC<Props> = ({
           <>
             <div className="dlg-hero">
               <div className="dlg-hero-main">
-                <span className="dlg-vs-mono">{teamMono(opp)}</span>
+                <MonoPlate
+                  className="dlg-vs-mono"
+                  letters={teamMono(opp)}
+                  src={teamLogo(opp)}
+                  fit="contain"
+                />
                 <div>
                   <p className="eyebrow">Next opponent</p>
                   <h3>{opp || "No opponent"}</h3>
@@ -326,7 +340,7 @@ const DetailDialog: React.FC<Props> = ({
                       ? [latest.tournament, latest.stage]
                           .filter(Boolean)
                           .join(" · ")
-                      : "No matches ingested"}
+                      : "No matches yet"}
                   </p>
                 </div>
               </div>

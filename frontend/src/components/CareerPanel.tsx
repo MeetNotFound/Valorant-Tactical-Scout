@@ -60,8 +60,8 @@ const CareerPanel: React.FC<CareerPanelProps> = ({ open, onClose, playerId }) =>
   return (
     <div className="absolute top-16 left-6 z-40 w-[400px] max-w-[calc(100vw-2rem)] bg-black/88 backdrop-blur-md rounded-xl border border-gray-700 shadow-2xl overflow-hidden flex flex-col max-h-[calc(100vh-7.5rem)]">
       <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-700">
-        <h3 className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
-          🧑‍🚀 Career
+        <h3 className="text-xs font-bold text-blue-400 uppercase tracking-wider">
+          Career
           {career?.name && (
             <span className="ml-2 text-gray-200 normal-case tracking-normal text-sm">
               {career.name}

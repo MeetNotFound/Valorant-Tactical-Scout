@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { PlayerStat } from "@/lib/api";
+import { playerPhoto, teamLogo } from "@/lib/images";
 import { agentRole, initials, pct, titleCase } from "../data";
+import MonoPlate from "../MonoPlate";
 import { ViewProps } from "./props";
 
 type SortKey = "win_rate" | "kd" | "adr";
@@ -46,7 +48,7 @@ const PlayersView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
         <div>
           <h2>Roster performance</h2>
           <p className="muted">
-            Per-player output across every ingested game.
+            Per-player output across every game.
           </p>
         </div>
         <div className="seg" role="group" aria-label="Sort players">
@@ -85,10 +87,26 @@ const PlayersView: React.FC<ViewProps> = ({ data, query, onOpen }) => {
             >
               <span className="rank">{rank(i)}</span>
               <span className="player-id">
-                <span className="mono-av">{initials(p.name)}</span>
+                <MonoPlate
+                  className="mono-av"
+                  letters={initials(p.name)}
+                  src={playerPhoto(p.player_id)}
+                />
                 <span className="player-name">
                   <strong>{p.name || p.player_id}</strong>
-                  <span className="player-sub">{p.team || "—"}</span>
+                  <span className="player-sub">
+                    {teamLogo(p.team) && (
+                      <img
+                        className="team-ico"
+                        src={teamLogo(p.team)!}
+                        alt=""
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
+                      />
+                    )}
+                    {p.team || "—"}
+                  </span>
                 </span>
               </span>
               <span className="cell hide-sm">

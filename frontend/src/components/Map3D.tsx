@@ -1506,64 +1506,46 @@ const Map3D: React.FC<Map3DProps> = ({
         className="absolute inset-0 z-30 overflow-hidden pointer-events-none"
       />
       {/* below the top search bar + focus chip (TopSearch sits at top-3) */}
-      <div className="absolute top-28 left-1/2 -translate-x-1/2 z-40 flex gap-2">
-        <button
-          onClick={() => setPanMode((v) => !v)}
-          className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
-            panMode
-              ? "bg-emerald-500/90 border-emerald-400 text-black"
-              : "bg-black/80 border-gray-700 text-gray-200 hover:border-gray-500"
-          }`}
-          title="Hand tool: drag with the left mouse button to move the view (right-drag always pans, wheel zooms)"
-        >
-          {panMode ? "✋ Pan: on" : "✋ Pan"}
-        </button>
-        <button
-          onClick={() => setShowCalloutNames((v) => !v)}
-          className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
-            showCalloutNames
-              ? "bg-black/80 border-gray-700 text-gray-200 hover:border-gray-500"
-              : "bg-slate-500/90 border-slate-400 text-black"
-          }`}
-          title="Show or hide map location names (A Site, Mid, ...). Player names are not affected."
-        >
-          {showCalloutNames ? "📍 Locations" : "📍 Locations: off"}
-        </button>
-        <button
-          onClick={() => setShowAimRays((v) => !v)}
-          className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
-            showAimRays
-              ? "bg-sky-500/90 border-sky-400 text-black"
-              : "bg-black/80 border-gray-700 text-gray-200 hover:border-gray-500"
-          }`}
-          title="Draw each player's last known aim direction as a ray (from ability-cast telemetry)"
-        >
-          {showAimRays ? "🎯 Pre-aim: on" : "🎯 Pre-aim"}
-        </button>
-        <button
-          onClick={() => setShowHeat((v) => !v)}
-          className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
-            showHeat
-              ? "bg-orange-500/90 border-orange-400 text-black"
-              : "bg-black/80 border-gray-700 text-gray-200 hover:border-gray-500"
-          }`}
-          title="Show or hide the ability heat overlay (cast locations)"
-        >
-          {showHeat ? "🔥 Heat: on" : "🔥 Heat"}
-        </button>
-        {hasCut && (
+      <div className="absolute top-28 left-1/2 -translate-x-1/2 z-40 ws-bar">
+        <div className="ws-row seg">
           <button
-            onClick={() => setCutAbove((v) => !v)}
-            className={`px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
-              cutAbove
-                ? "bg-amber-500/90 border-amber-400 text-black"
-                : "bg-black/80 border-gray-700 text-gray-200 hover:border-gray-500"
-            }`}
-            title="Hide everything above head height on the current level"
+            onClick={() => setPanMode((v) => !v)}
+            className={"ws-btn" + (panMode ? " is-on" : "")}
+            title="Hand tool: drag with the left mouse button to move the view (right-drag always pans, wheel zooms)"
           >
-            {cutAbove ? "Cut away: on" : "Cut away above level"}
+            {panMode ? "Pan: on" : "Pan: off"}
           </button>
-        )}
+          <button
+            onClick={() => setShowCalloutNames((v) => !v)}
+            className={"ws-btn" + (showCalloutNames ? " is-on" : "")}
+            title="Show or hide map location names (A Site, Mid, ...). Player names are not affected."
+          >
+            {showCalloutNames ? "Locations: on" : "Locations: off"}
+          </button>
+          <button
+            onClick={() => setShowAimRays((v) => !v)}
+            className={"ws-btn" + (showAimRays ? " is-on" : "")}
+            title="Draw each player's last known aim direction as a ray (from ability-cast telemetry)"
+          >
+            {showAimRays ? "Pre-aim: on" : "Pre-aim: off"}
+          </button>
+          <button
+            onClick={() => setShowHeat((v) => !v)}
+            className={"ws-btn" + (showHeat ? " is-on" : "")}
+            title="Show or hide the ability heat overlay (cast locations)"
+          >
+            {showHeat ? "Heat: on" : "Heat: off"}
+          </button>
+          {hasCut && (
+            <button
+              onClick={() => setCutAbove((v) => !v)}
+              className={"ws-btn" + (cutAbove ? " is-on" : "")}
+              title="Hide everything above head height on the current level"
+            >
+              {cutAbove ? "Cut away: on" : "Cut away: off"}
+            </button>
+          )}
+        </div>
       </div>
     </>
   );

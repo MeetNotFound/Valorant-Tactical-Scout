@@ -117,8 +117,21 @@ const TopSearch: React.FC<TopSearchProps> = ({
       className="absolute top-3 left-1/2 -translate-x-1/2 z-[60] w-[min(32rem,44vw)]"
     >
       <div className="flex items-center bg-black/85 backdrop-blur-md border border-gray-700 rounded-full shadow-2xl focus-within:border-blue-500 transition-colors">
-        <span className="pl-3.5 text-sm text-gray-400 select-none" aria-hidden>
-          🔍
+        <span className="pl-3.5 text-gray-400 select-none" aria-hidden>
+          <svg
+            className="od-icon"
+            style={{ fontSize: "16px" }}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
         </span>
         <input
           type="text"
@@ -188,16 +201,14 @@ const TopSearch: React.FC<TopSearchProps> = ({
       )}
 
       {focused && (
-        <div className="mt-1.5 flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/15 border border-blue-500/40 text-xs text-blue-200 shadow-lg">
-          <span className="shrink-0" aria-hidden>
-            🎯
-          </span>
+        <div className="mt-1.5 flex items-center gap-2 px-3 py-1.5 bg-black/85 border border-gray-700 text-gray-200">
+          <span className="w-2 h-2 shrink-0 bg-red-500" aria-hidden />
           <span className="truncate">
             <span className="font-medium">
               {focused.team1_name || "?"} vs {focused.team2_name || "?"}
             </span>
             {(focused.team1_score > 0 || focused.team2_score > 0) && (
-              <span className="ml-1.5 font-mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-200 border border-emerald-500/40">
+              <span className="ml-1.5 font-mono text-[11px] px-1.5 py-0.5 bg-emerald-500/20 text-emerald-200 border border-emerald-500/40">
                 {focused.team1_score}–{focused.team2_score}
               </span>
             )}
@@ -212,7 +223,7 @@ const TopSearch: React.FC<TopSearchProps> = ({
           </span>
           <button
             onClick={onClearFocus}
-            className="ml-auto shrink-0 w-5 h-5 flex items-center justify-center rounded-full text-blue-300 hover:bg-blue-500/30 hover:text-white"
+            className="ml-auto shrink-0 w-5 h-5 flex items-center justify-center text-gray-500 hover:text-red-500"
             title="Clear match focus (back to the whole dataset)"
             aria-label="Clear match focus"
           >

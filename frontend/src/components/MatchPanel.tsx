@@ -75,7 +75,7 @@ const MatchPanel: React.FC<MatchPanelProps> = ({
       {/* scope banner: always visible so a narrowed heatmap is never a surprise */}
       <div className="flex items-center justify-between gap-2 px-4 py-2 bg-gray-900/80 border-b border-gray-700 text-[11px]">
         <span className="text-gray-300 truncate">
-          🔥 Heatmap:{" "}
+          Heatmap:{" "}
           {scoped ? (
             <span className="text-amber-300 font-semibold">
               {selectedIds.length} match{selectedIds.length === 1 ? "" : "es"}

@@ -44,7 +44,7 @@ const ExportMenu: React.FC<ExportMenuProps> = ({
 
   const items: { label: string; hint: string; run: () => void }[] = [
     {
-      label: "📊 Heatmap CSV",
+      label: "Heatmap CSV",
       hint: `${heatmapPoints.length} points (x, y, agent, ability, intensity)`,
       run: () => {
         if (!heatmapPoints.length) {
@@ -63,7 +63,7 @@ const ExportMenu: React.FC<ExportMenuProps> = ({
       },
     },
     {
-      label: "🗂️ Match list CSV",
+      label: "Match list CSV",
       hint: `${matches.length} rows from the match browser`,
       run: () => {
         if (!matches.length) {
@@ -86,7 +86,7 @@ const ExportMenu: React.FC<ExportMenuProps> = ({
       },
     },
     {
-      label: "💾 Snapshot JSON",
+      label: "Snapshot JSON",
       hint: "filters + evidence + focused match (full view)",
       run: () => {
         downloadJson("valscout_snapshot", {
@@ -106,10 +106,10 @@ const ExportMenu: React.FC<ExportMenuProps> = ({
     <div ref={ref} className="relative">
       <button
         onClick={onToggle}
-        className="px-3 py-1.5 rounded-lg border text-sm font-medium bg-gray-800 border-gray-600 text-gray-300 hover:border-gray-400"
+        className="ws-btn"
         title="Export the current view (CSV / JSON)"
       >
-        ⬇️ Export
+        Export
       </button>
       {open && (
         <div className="absolute bottom-full mb-2 left-0 w-64 bg-black/95 border border-gray-700 rounded-xl shadow-2xl overflow-hidden z-50">
