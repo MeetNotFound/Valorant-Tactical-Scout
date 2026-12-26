@@ -20,6 +20,7 @@ export const PLAYER_PHOTOS = new Set<string>([
   "10686",
   "31542",
   "29152",
+  "13799",
   "11013",
   "814",
   "52",
