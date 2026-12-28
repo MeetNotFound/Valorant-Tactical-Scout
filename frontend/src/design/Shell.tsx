@@ -5,7 +5,9 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { useShellData } from "./data";
+import { useShellData, initials } from "./data";
+import { mapImage, playerPhoto } from "@/lib/images";
+import MonoPlate from "./MonoPlate";
 import DetailDialog, { DialogRequest } from "./DetailDialog";
 import OverviewView from "./views/OverviewView";
 import MapsView from "./views/MapsView";
@@ -274,40 +276,11 @@ const Shell: React.FC = () => {
     []
   );
 
-  /* D10 scroll choreography: reveal blocks on entry, and let the chart's
-     line/dots fly only once the graph is actually scrolled into view. */
+  /* every view starts at the top: the shell scrolls the window, so a
+     players -> matches switch must not inherit the previous scroll offset */
   useEffect(() => {
-    const reveals = Array.from(document.querySelectorAll(".rv"));
-    const charts = Array.from(document.querySelectorAll(".chart-card"));
-    if (!reveals.length && !charts.length) return;
-    const settle = () => {
-      reveals.concat(charts).forEach((el) => el.classList.add("in"));
-    };
-    if (
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      typeof IntersectionObserver === "undefined"
-    ) {
-      settle();
-      return;
-    }
-    const watch = (els: Element[], threshold: number) => {
-      const io = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((e) => {
-            if (e.isIntersecting) {
-              e.target.classList.add("in");
-              io.unobserve(e.target);
-            }
-          });
-        },
-        { threshold },
-      );
-      els.forEach((el) => io.observe(el));
-      return io;
-    };
-    const ios = [watch(reveals, 0), watch(charts, 0.4)];
-    return () => ios.forEach((io) => io.disconnect());
-  }, [view, data.loading, data.loaded]);
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+  }, [view]);
 
   const meta = VIEW_META[view];
   const viewProps = {
@@ -374,7 +347,7 @@ const Shell: React.FC = () => {
                 Live
               </span>
               <div className="search-wrap" ref={searchWrapRef}>
-                <label className="search">
+                <label className={"search" + (query ? " has-clear" : "")}>
                   <svg
                     className="od-icon"
                     viewBox="0 0 24 24"
@@ -404,10 +377,33 @@ const Shell: React.FC = () => {
                     }}
                     onFocus={() => setSearchOpen(true)}
                   />
-                  <kbd className="kbd" aria-hidden="true">
-                    ⌘K
-                  </kbd>
                 </label>
+
+                {query && (
+                  <button
+                    className="search-clear"
+                    type="button"
+                    title="Clear search"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setQuery("");
+                      setSearchOpen(true);
+                      searchRef.current?.focus();
+                    }}
+                  >
+                    <svg
+                      className="od-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 6l12 12M18 6 6 18" />
+                    </svg>
+                  </button>
+                )}
 
                 {searchOpen && results && (
                   <div
@@ -433,7 +429,11 @@ const Shell: React.FC = () => {
                               })
                             }
                           >
-                            <span className="sr-kind">Player</span>
+                            <MonoPlate
+                              className="mono-av sr-av"
+                              letters={initials(p.name || p.player_id)}
+                              src={playerPhoto(p.player_id)}
+                            />
                             <span className="sr-main">
                               <strong>{p.name || p.player_id}</strong>
                               <span>
@@ -492,7 +492,18 @@ const Shell: React.FC = () => {
                               pickResult({ kind: "map", value: m })
                             }
                           >
-                            <span className="sr-kind map">Map</span>
+                            {mapImage(m.map_id) ? (
+                              <img
+                                className="sr-map-ico"
+                                src={mapImage(m.map_id)!}
+                                alt=""
+                                onError={(e) => {
+                                  e.currentTarget.style.display = "none";
+                                }}
+                              />
+                            ) : (
+                              <span className="sr-kind map">Map</span>
+                            )}
                             <span className="sr-main">
                               <strong>{m.name}</strong>
                               <span>
