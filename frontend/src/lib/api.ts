@@ -166,6 +166,8 @@ export interface PlayerStat {
   player_id: string;
   name?: string | null;
   team?: string | null;
+  /** every side this player played for, most games first */
+  teams?: string[];
   games: number;
   rounds: number;
   wins: number;

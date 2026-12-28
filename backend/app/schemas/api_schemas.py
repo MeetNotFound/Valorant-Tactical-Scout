@@ -92,6 +92,9 @@ class PlayerStatOut(BaseModel):
     player_id: str
     name: Optional[str] = None
     team: Optional[str] = None
+    # every side this player actually played for, most games first (players
+    # often turn out for several clubs across a season - `team` is the latest)
+    teams: List[str] = []
     games: int = 0
     rounds: int = 0
     wins: int = 0

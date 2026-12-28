@@ -150,6 +150,58 @@ async def list_player_stats(
         stmt = stmt.where(PlayerGameStat.team_id.in_(team_ids))
 
     rows = (await db.execute(stmt)).all()
+
+    # Every side the player actually turned out for, most-played first. The
+    # `team` column above is only the latest club; the roster table's Teams
+    # column wants the whole history, so walk stat line -> game -> match and
+    # keep whichever side of the sheet that stat line was recorded under.
+    sides = (
+        select(
+            PlayerGameStat.player_id.label("pid"),
+            Match.team1_name.label("team_name"),
+        )
+        .select_from(PlayerGameStat)
+        .join(Game, Game.game_id == PlayerGameStat.game_id)
+        .join(Match, Match.match_id == Game.match_id)
+        .where(
+            Match.team1_id == PlayerGameStat.team_id,
+            Match.team1_name.isnot(None),
+        )
+        .union_all(
+            select(
+                PlayerGameStat.player_id.label("pid"),
+                Match.team2_name.label("team_name"),
+            )
+            .select_from(PlayerGameStat)
+            .join(Game, Game.game_id == PlayerGameStat.game_id)
+            .join(Match, Match.match_id == Game.match_id)
+            .where(
+                Match.team2_id == PlayerGameStat.team_id,
+                Match.team2_name.isnot(None),
+            )
+        )
+    )
+    side_counts = (
+        select(
+            sides.c.pid,
+            sides.c.team_name,
+            func.count().label("n"),
+        )
+        .group_by(sides.c.pid, sides.c.team_name)
+        .subquery()
+    )
+    team_rows = (
+        select(side_counts.c.pid, side_counts.c.team_name)
+        .order_by(
+            side_counts.c.pid,
+            side_counts.c.n.desc(),
+            side_counts.c.team_name,
+        )
+    )
+    teams_by_player: dict = {}
+    for tr in (await db.execute(team_rows)).all():
+        teams_by_player.setdefault(tr.pid, []).append(tr.team_name)
+
     out: List[PlayerStatOut] = []
     for r in rows:
         games = int(r.games or 0)
@@ -164,6 +216,8 @@ async def list_player_stats(
                 player_id=r.player_id,
                 name=r.name,
                 team=r.team,
+                teams=teams_by_player.get(r.player_id)
+                or ([r.team] if r.team else []),
                 games=games,
                 rounds=rounds,
                 wins=wins,
