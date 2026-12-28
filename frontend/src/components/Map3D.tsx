@@ -207,6 +207,13 @@ const Map3D: React.FC<Map3DProps> = ({
   const [cutAbove, setCutAbove] = useState(false);
   /** hand tool: left-drag pans instead of orbiting */
   const [panMode, setPanMode] = useState(false);
+  /** map load lifecycle: "loading" until the geometry is fitted (or the load
+     definitively fails), so the overlay can hold the scene back */
+  const [mapState, setMapState] = useState<"loading" | "ready" | "failed">(
+    "loading"
+  );
+  /** flips true one painted frame after mapState settles - the reveal */
+  const [revealed, setRevealed] = useState(false);
   /** map location names only - player names are never affected */
   const [showCalloutNames, setShowCalloutNames] = useState(true);
   /** pre-aim rays: draw each player's last known aim direction on the map */
@@ -298,12 +305,36 @@ const Map3D: React.FC<Map3DProps> = ({
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.zoomToCursor = true;
+    // press-and-hold the middle button to pan; without this the browser's
+    // autoscroll takes the gesture (the hand tool keeps the left button)
+    controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
     controls.maxPolarAngle = Math.PI * 0.49; // never dive under the floor
     controls.minDistance = 80;
     controls.maxDistance = 16000;
     controls.target.set(0, 0, 0);
     controls.update();
     controlsRef.current = controls;
+
+    // grab / grabbing cursor for every drag on the canvas (design.css), and
+    // swallow the middle click so Chromium never starts its autoscroll pan
+    const canvas = renderer.domElement;
+    canvas.classList.add("map3d-canvas");
+    const startGrab = () => {
+      // hand keyboard focus back to the page so spacebar drives the replay
+      // instead of re-activating whichever toolbar button was hit last
+      const active = document.activeElement as HTMLElement | null;
+      if (active && active !== document.body) active.blur();
+      canvas.classList.add("is-grabbing");
+    };
+    const endGrab = () => canvas.classList.remove("is-grabbing");
+    const blockMiddle = (e: MouseEvent) => {
+      if (e.button === 1) e.preventDefault();
+    };
+    canvas.addEventListener("pointerdown", startGrab);
+    canvas.addEventListener("mousedown", blockMiddle);
+    canvas.addEventListener("pointercancel", endGrab);
+    canvas.addEventListener("pointerleave", endGrab);
+    window.addEventListener("pointerup", endGrab);
 
     // Debug hook for headless verification (screenshots, draw-call stats).
     (window as unknown as Record<string, unknown>).__map3d = {
@@ -1019,6 +1050,12 @@ const Map3D: React.FC<Map3DProps> = ({
 
     return () => {
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("pointerup", endGrab);
+      canvas.removeEventListener("pointerdown", startGrab);
+      canvas.removeEventListener("mousedown", blockMiddle);
+      canvas.removeEventListener("pointercancel", endGrab);
+      canvas.removeEventListener("pointerleave", endGrab);
+      canvas.classList.remove("map3d-canvas", "is-grabbing");
       cancelAnimationFrame(frameId);
       controls.dispose();
       controlsRef.current = null;
@@ -1064,6 +1101,11 @@ const Map3D: React.FC<Map3DProps> = ({
     if (!scene) return;
     let cancelled = false;
 
+    // a fresh map starts covered again: the old geometry is torn down below
+    // and nothing of the swap may be visible while the new one loads
+    setMapState("loading");
+    setRevealed(false);
+
     // Drop the previous map before loading the new one - including any
     // replay agents pinned to the old map's coordinates.
     playbackRef.current?.clearPlayers();
@@ -1088,6 +1130,7 @@ const Map3D: React.FC<Map3DProps> = ({
       try {
         const fitted = fitLevel(root, gridToSource);
         setFit(fitted);
+        if (!cancelled) setMapState("ready");
         if (gridRef.current) {
           if (gridToSource) {
             // Callouts maps are complete, self-contained worlds - the debug
@@ -1114,6 +1157,7 @@ const Map3D: React.FC<Map3DProps> = ({
         );
       } catch (err) {
         console.warn("Map fit failed", err);
+        if (!cancelled) setMapState("failed");
       }
     };
 
@@ -1141,8 +1185,12 @@ const Map3D: React.FC<Map3DProps> = ({
           fitRoot(root);
         },
         undefined,
-        (err) =>
-          console.warn(`Map GLB not found: /models/Maps/${mapId}.glb`, err)
+        (err) => {
+          console.warn(`Map GLB not found: /models/Maps/${mapId}.glb`, err);
+          // nothing to place: lift the gate on the bare grid instead of
+          // trapping the workspace behind an endless spinner
+          if (!cancelled) setMapState((s) => (s === "loading" ? "failed" : s));
+        }
       );
     };
 
@@ -1172,6 +1220,34 @@ const Map3D: React.FC<Map3DProps> = ({
       calloutsRef.current = null;
     };
   }, [scene, mapId]);
+
+  // --- reveal gate: lift the cover one *painted* frame after the map settles
+  // The overlay must not drop on the same commit that places the geometry -
+  // that is exactly the half-loaded frame the loader exists to hide.
+  useEffect(() => {
+    if (mapState === "loading") {
+      setRevealed(false);
+      return;
+    }
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setRevealed(true));
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
+  }, [mapState]);
+
+  // a hung asset request must never wedge the workspace behind the cover
+  useEffect(() => {
+    if (mapState !== "loading") return;
+    const t = window.setTimeout(
+      () => setMapState((s) => (s === "loading" ? "failed" : s)),
+      20000
+    );
+    return () => window.clearTimeout(t);
+  }, [mapState]);
 
   // --- cut-away: hide everything above the current level's head height ----
   // The level's height is quoted in the model frame (the geometry is built as
@@ -1547,6 +1623,18 @@ const Map3D: React.FC<Map3DProps> = ({
           )}
         </div>
       </div>
+
+      {/* the workspace never presents a half-built scene: this cover stays
+          down until the map has been fitted and actually painted */}
+      {!revealed && (
+        <div className="ws-loading" role="status" aria-live="polite">
+          <div className="ws-loading-inner">
+            <span className="ws-loading-ring" aria-hidden="true" />
+            <span className="ws-loading-text">Loading map</span>
+            <span className="ws-loading-sub">{mapId}</span>
+          </div>
+        </div>
+      )}
     </>
   );
 };

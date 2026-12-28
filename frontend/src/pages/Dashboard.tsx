@@ -777,6 +777,30 @@ const Dashboard: React.FC = () => {
     if (selectedPlayer === "all") setCareerOpen(false);
   }, [selectedPlayer]);
 
+  // spacebar drives the same play/pause toggle the timeline button uses.
+  // Text fields, links and any dialog keep their native space behaviour;
+  // the map blurs the focused control on grab (Map3D) so the shortcut comes
+  // back the moment the viewer is driving the scene.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat || e.metaKey || e.ctrlKey || e.altKey)
+        return;
+      if (document.querySelector("dialog[open]")) return;
+      const t = e.target as HTMLElement | null;
+      if (
+        t &&
+        t.closest(
+          "input, textarea, select, button, a, [contenteditable='true'], dialog"
+        )
+      )
+        return;
+      e.preventDefault();
+      setIsPlaying((p) => !p);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   // analytics scoping: a focused match pins everything to it; otherwise the
   // on-screen map is the scope (whole-dataset momentum is rarely useful)
   const analyticsScope = useMemo(
@@ -796,8 +820,13 @@ const Dashboard: React.FC = () => {
   return (
     <div className="relative w-full h-screen bg-gray-950 text-gray-200 overflow-hidden">
       {booting && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/90 z-50">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/90 z-50"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="ws-loading-ring" aria-hidden="true" />
+          <span className="ws-loading-text">Loading match…</span>
         </div>
       )}
 

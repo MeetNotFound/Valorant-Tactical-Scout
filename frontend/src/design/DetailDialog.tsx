@@ -194,14 +194,24 @@ const DetailDialog: React.FC<Props> = ({
                   />
                   <div>
                     <p className="eyebrow">
-                      {role}
-                      {top?.name ? ` · ${titleCase(top.name)}` : ""}
-                    </p>
-                    <h3>{c.name || req.playerId}</h3>
-                    <p className="muted">
                       {c.team || "team n/a"} · {c.games} games
                     </p>
+                    <h3>{c.name || req.playerId}</h3>
                   </div>
+                </div>
+              </div>
+              {/* role + top agent: their own large plates, the eyebrow size
+                  they used to share was far too small beside the stat cells */}
+              <div className="dlg-identity">
+                <div className="dlg-id">
+                  <span className="eyebrow">Role</span>
+                  <strong title={role}>{role}</strong>
+                </div>
+                <div className="dlg-id">
+                  <span className="eyebrow">Top agent</span>
+                  <strong title={top?.name ? titleCase(top.name) : ""}>
+                    {top?.name ? titleCase(top.name) : "—"}
+                  </strong>
                 </div>
               </div>
               <div className="dlg-grid four">
